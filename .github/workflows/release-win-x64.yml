@@ -71,22 +71,33 @@ jobs:
 #      - name: Run tests
 #        run: dotnet test pdf_fluent.slnx --configuration Release
 
-      - name: Publish self-contained win-x64 application
+      - name: Publish NativeAOT win-x64 application
         shell: pwsh
         run: |
-          # ReadyToRun is intentional. The PDFiumCore IFSDK_PAUSE callback
-          # delegate is rooted in PDFiumService.RenderPageIntoBuffer; do not
-          # disable R2R to work around a PDF-open hang.
+          # NativeAOT uses trimming and replaces R2R. Keep PDFium callback
+          # delegates rooted for the full native call in every publish mode.
           dotnet publish src/pdf_fluent.csproj `
             --configuration Release `
             --runtime win-x64 `
             --self-contained true `
-            -p:PublishSingleFile=false `
-            -p:PublishTrimmed=false `
-            -p:PublishReadyToRun=true `
-            -p:PublishReadyToRunComposite=true `
-            -p:DebugType=embedded `
+            -p:PublishAot=true `
             --output artifacts/publish/win-x64
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "NativeAOT publish failed with exit code $LASTEXITCODE."
+          }
+
+          # Reject a managed apphost accidentally packaged as an AOT release.
+          $imageBytes = [IO.File]::ReadAllBytes("artifacts/publish/win-x64/pdf_fluent.exe")
+          $peOffset = [BitConverter]::ToInt32($imageBytes, 0x3c)
+          $optionalHeader = $peOffset + 24
+          if ([BitConverter]::ToUInt16($imageBytes, $optionalHeader) -ne 0x20b) {
+            throw "Expected a Windows x64 PE32+ executable."
+          }
+          $clrHeaderRva = [BitConverter]::ToUInt32($imageBytes, $optionalHeader + 112 + 14 * 8)
+          if ($clrHeaderRva -ne 0 -or (Test-Path "artifacts/publish/win-x64/pdf_fluent.dll")) {
+            throw "The release output is not NativeAOT."
+          }
 
       - name: Install Inno Setup
         shell: pwsh

@@ -2,7 +2,7 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
-        <Version>0.11.7</Version>
+        <Version>0.11.8</Version>
         <Product>Fluent PDF</Product>
         <AssemblyTitle>Fluent PDF</AssemblyTitle>
         <Nullable>enable</Nullable>
@@ -11,12 +11,14 @@
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
         <Authors>Yichen Zhao</Authors>
-        <!-- ReadyToRun is only valid for RID-specific publishes. The release
-             workflow passes -r win-x64; keep plain dotnet build unaffected.
-             Pass -p:PublishReadyToRunComposite=false for smaller individual
-             R2R images if composite R2R ever causes a compatibility issue. -->
-        <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
-        <PublishReadyToRunComposite Condition="'$(RuntimeIdentifier)' != '' and '$(SelfContained)' == 'true' and '$(PublishReadyToRun)' == 'true'">true</PublishReadyToRunComposite>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+        <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+        <!-- RID-specific publishes default to NativeAOT; ordinary builds and
+             Headless tests do not require the native toolchain.
+             Explicit -p:PublishAot=false retains the previous R2R fallback. -->
+        <PublishAot Condition="'$(RuntimeIdentifier)' != '' and '$(PublishAot)' == ''">true</PublishAot>
+        <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != '' and '$(PublishAot)' != 'true'">true</PublishReadyToRun>
+        <PublishReadyToRunComposite Condition="'$(RuntimeIdentifier)' != '' and '$(SelfContained)' == 'true' and '$(PublishReadyToRun)' == 'true' and '$(PublishAot)' != 'true'">true</PublishReadyToRunComposite>
     </PropertyGroup>
 
     <ItemGroup>

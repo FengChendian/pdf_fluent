@@ -44,7 +44,7 @@ public sealed class HighlightPaletteSettings
         try
         {
             if (!File.Exists(_storagePath)) return;
-            var data = JsonSerializer.Deserialize<PaletteData>(File.ReadAllText(_storagePath));
+            var data = JsonSerializer.Deserialize(File.ReadAllText(_storagePath), AppJsonContext.Default.PaletteData);
             if (data is null) return;
             if (Color.TryParse(data.CustomHighlightColor, out var custom)) CustomHighlightColor = custom;
             if (Color.TryParse(data.HighlightColor, out var selected)) HighlightColor = selected;
@@ -63,7 +63,8 @@ public sealed class HighlightPaletteSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_storagePath)!);
             string json = JsonSerializer.Serialize(new PaletteData(
-                $"#{HighlightColor.ToUInt32():X8}", $"#{CustomHighlightColor.ToUInt32():X8}", IsCustomHighlightColor));
+                $"#{HighlightColor.ToUInt32():X8}", $"#{CustomHighlightColor.ToUInt32():X8}", IsCustomHighlightColor),
+                AppJsonContext.Default.PaletteData);
             // Replace the complete file so interrupted writes leave the previous preferences intact.
             string temporaryPath = _storagePath + ".tmp";
             File.WriteAllText(temporaryPath, json);
@@ -73,5 +74,5 @@ public sealed class HighlightPaletteSettings
         catch (UnauthorizedAccessException) { }
     }
 
-    private sealed record PaletteData(string? HighlightColor, string? CustomHighlightColor, bool IsCustomHighlightColor);
+    internal sealed record PaletteData(string? HighlightColor, string? CustomHighlightColor, bool IsCustomHighlightColor);
 }

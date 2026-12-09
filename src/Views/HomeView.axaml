@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:pdf_fluent.ViewModels"
+             xmlns:views="using:pdf_fluent.Views"
              xmlns:i="https://github.com/projektanker/icons.avalonia"
              x:Class="pdf_fluent.Views.HomeView"
              x:DataType="vm:MainViewModel"
@@ -11,8 +12,8 @@
                 <ResourceInclude Source="avares://pdf_fluent/Themes/WorkspaceResources.axaml" />
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="DocumentCardTemplate" DataType="vm:RecentDocumentViewModel">
-            <Button Classes="recent-card" Width="196" x:CompileBindings="False"
-                    Command="{Binding $parent[Window].DataContext.OpenRecentCommand}"
+            <Button Classes="recent-card" Width="196"
+                    Command="{Binding $parent[views:MainWindow].((vm:MainViewModel)DataContext).OpenRecentCommand}"
                     CommandParameter="{Binding}">
                 <Button.ContextMenu>
                     <ContextMenu Classes="recent-context-menu" Opened="OnRecentContextMenuOpened"

@@ -719,7 +719,7 @@
                             </ItemsPanelTemplate>
                         </ListBox.ItemsPanel>
                         <ListBox.ItemTemplate>
-                            <DataTemplate>
+                            <DataTemplate DataType="models:PdfSearchResult">
                                 <StackPanel Spacing="3" Margin="2,4">
                                     <TextBlock Text="{Binding PageLabel}" FontSize="11" FontWeight="SemiBold"
                                                Foreground="#6C5CE7" />

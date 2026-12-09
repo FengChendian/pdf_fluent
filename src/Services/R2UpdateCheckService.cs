@@ -34,7 +34,6 @@ public sealed class R2UpdateCheckService : IUpdateCheckService, IDisposable
     internal const string DownloadHost = "pdf-fluent.yichen.xyz";
     internal const string ManifestUrl = "https://pdf-fluent.yichen.xyz/config.json";
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(8);
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _httpClient;
     private readonly TimeSpan _timeout;
 
@@ -62,8 +61,8 @@ public sealed class R2UpdateCheckService : IUpdateCheckService, IDisposable
             request, HttpCompletionOption.ResponseHeadersRead, timeoutSource.Token);
         response.EnsureSuccessStatusCode();
         await using Stream content = await response.Content.ReadAsStreamAsync(timeoutSource.Token);
-        UpdateManifest? manifest = await JsonSerializer.DeserializeAsync<UpdateManifest>(
-            content, JsonOptions, timeoutSource.Token);
+        UpdateManifest? manifest = await JsonSerializer.DeserializeAsync(
+            content, UpdateJsonContext.Default.UpdateManifest, timeoutSource.Token);
         if (manifest is null || manifest.SchemaVersion != 1 ||
             string.IsNullOrWhiteSpace(manifest.Version) || string.IsNullOrWhiteSpace(manifest.Sha256) ||
             !Uri.TryCreate(manifest.DownloadUrl, UriKind.Absolute, out Uri? downloadUri))
@@ -77,7 +76,7 @@ public sealed class R2UpdateCheckService : IUpdateCheckService, IDisposable
 
     public void Dispose() => _httpClient.Dispose();
 
-    private sealed record UpdateManifest(int SchemaVersion, string? Version, string? DownloadUrl, long Size, string? Sha256);
+    internal sealed record UpdateManifest(int SchemaVersion, string? Version, string? DownloadUrl, long Size, string? Sha256);
 }
 
 internal static class ReleaseVersionComparer

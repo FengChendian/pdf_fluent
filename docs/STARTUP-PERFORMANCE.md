@@ -5,14 +5,15 @@
 
 ## 启动与发布约定
 
-- 发布保持 `PublishReadyToRun=true`，默认同时启用 Composite R2R。
-  项目仅在指定运行时标识时默认启用 R2R；Composite 还要求自包含发布且 R2R 已启用。
+- 正式 Windows x64 发布使用 NativeAOT，指定运行时标识时项目默认启用 `PublishAot=true`。
+  普通构建和 Headless 测试保持托管模式。显式传入 `PublishAot=false` 时可回退到 R2R / Composite R2R。
   具体条件以 [`src/pdf_fluent.csproj`](../src/pdf_fluent.csproj) 为准。
+  命令和验证要求见 [NativeAOT 发布](RELEASING.md#nativeaot-发布)。
 - 命令行 PDF 的打开和启动更新检查从 `MainWindow.Opened` 开始执行，
   避免在框架初始化阶段同步打开文档而延迟窗口出现。
   入口见 [`App.axaml.cs`](../src/App.axaml.cs)。
 - PDFiumCore 原生回调必须在整个原生调用期间持有托管委托的强引用，
-  并在调用结束后执行 `GC.KeepAlive`。不要通过关闭 R2R 或排除 `PDFiumCore.dll`
+  并在调用结束后执行 `GC.KeepAlive`。不要通过切换发布模式或排除 PDFiumCore
   绕过回调生命周期问题。
 
 ## 采集启动日志
@@ -62,8 +63,8 @@ R2R 改变执行和 GC 时机，暴露了这个问题。
 
 1. 运行 `dotnet test pdf_fluent.slnx --configuration Release`。
 2. 按 [Windows 发布流程](RELEASING.md) 生成自包含发布目录，重复采集启动日志，
-   比较初始布局和窗口打开时间；测试 Composite 时可临时关闭 Composite 做单变量对照，
-   同时保持 R2R 开启。
+   比较初始布局和窗口打开时间。原生 EXE 的验证不能由托管 Headless 测试替代；
+   需要比较旧 R2R 模式时，使用单独输出目录，避免混合两种发布产物。
 3. 重复验证空启动、命令行打开多页 PDF，以及已运行时双击 PDF 的单实例转发。
    可使用 `tests/pdf_fluent.Tests/assets/CUDA_by_Example.pdf`，确认窗口可响应、
    页面能渲染，且没有新的回调委托崩溃。

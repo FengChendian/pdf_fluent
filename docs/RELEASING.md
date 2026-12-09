@@ -15,7 +15,7 @@
 
 1. 校验 Git 标签与项目版本号一致。
 2. 测试步骤当前注释，发布不会自动运行测试。
-3. 发布自包含的 `win-x64` 应用（启用 ReadyToRun / Composite R2R）。
+3. 发布自包含的 `win-x64` NativeAOT 应用，并检查产物为原生可执行文件。
 4. 使用 Inno Setup 编译安装包。
 5. 上传 GitHub Actions 构建产物。
 6. 创建对应的 GitHub Release 并附加安装包。
@@ -115,11 +115,47 @@ Get-ChildItem -LiteralPath (Join-Path ([System.IO.Path]::GetTempPath()) 'FluentP
 
 ## 启动性能约定
 
-自包含 Windows 发布默认启用 ReadyToRun 和 Composite R2R。配置条件以
-`src/pdf_fluent.csproj` 为准；不要通过关闭 R2R 绕过 PDFiumCore 回调委托的生命周期问题。
+正式 Windows x64 发布使用 NativeAOT。项目在指定 RID 时默认启用 `PublishAot=true`，
+普通构建与 Headless 测试保持托管模式。配置条件以 `src/pdf_fluent.csproj` 为准；
+PDFiumCore 回调委托在所有发布模式下都必须保活。
 启动日志采集、回调保活要求和回归验证方法统一见 [启动性能排查](STARTUP-PERFORMANCE.md)。
 
-发布保持 `PublishSingleFile=false` 和 `PublishTrimmed=false`。
+## NativeAOT 发布
+
+标签发布工作流直接生成 Windows x64 NativeAOT 原生程序。NativeAOT 使用完整原生编译和裁剪，
+替代 ReadyToRun / Composite R2R。发布命令不要传入 `PublishTrimmed=false`、
+`PublishReadyToRun=true` 或 `PublishReadyToRunComposite=true`。
+需要对照旧发布模式时，可显式传入 `-p:PublishAot=false`，此时项目恢复默认 R2R / Composite R2R。
+
+本机需要 .NET 10 SDK，以及 Visual Studio 2022 或更新版本的“使用 C++ 的桌面开发”
+工作负载和 Windows SDK。在仓库根目录运行：
+
+```powershell
+dotnet publish src/pdf_fluent.csproj `
+  --configuration Release `
+  --runtime win-x64 `
+  --self-contained true `
+  -p:PublishAot=true `
+  --output artifacts/publish/win-x64
+```
+
+分发时保留完整发布目录中的 EXE 和原生 DLL（包括 `pdfium.dll`、Skia 和 HarfBuzz）；
+PDB 是调试符号，可以单独保存。不要只复制 EXE。目标机器不需要安装 .NET 运行时。
+本地仅验证应用发布，不运行 Inno Setup / ISCC。
+
+AOT 适配使用 XAML 编译绑定、显式视图映射，以及 `AppJsonContext` / `UpdateJsonContext`
+源生成 JSON 元数据。新增持久化类型或绑定时保持这些约定，不要依赖未保留的反射元数据，
+也不要通过全局压制 IL2026 / IL3050 警告绕过兼容性问题。
+PDFium 原生回调的委托保活要求与 R2R 相同。
+
+验证时先运行 `dotnet test pdf_fluent.slnx --configuration Release`，再对原生发布产物
+检查空启动、命令行打开 `tests/pdf_fluent.Tests/assets/CUDA_by_Example.pdf`、
+首页和缓冲页渲染、已运行时的单实例参数转发。启动日志采集方法见
+[启动性能排查](STARTUP-PERFORMANCE.md)。普通 Headless 测试验证功能回归，不能代替
+原生发布产物的运行验证。
+
+参考：[Avalonia Native AOT](https://docs.avaloniaui.net/docs/deployment/native-aot)、
+[.NET Native AOT 部署](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/)。
 
 ## 版本号约定
 
@@ -191,6 +227,7 @@ git push origin v0.2.0
 
 - Windows x64
 - .NET 10 SDK
+- Visual Studio 2022 或更新版本的“使用 C++ 的桌面开发”工作负载及 Windows SDK
 - Inno Setup 6
 - PowerShell
 
@@ -211,15 +248,13 @@ dotnet publish src/pdf_fluent.csproj `
   --configuration Release `
   --runtime win-x64 `
   --self-contained true `
-  -p:PublishSingleFile=false `
-  -p:PublishTrimmed=false `
-  -p:PublishReadyToRun=true `
-  -p:PublishReadyToRunComposite=true `
-  -p:DebugType=embedded `
+  -p:PublishAot=true `
   --output artifacts/publish/win-x64
 ```
 
-保留完整发布目录，不启用裁剪或单文件发布，以确保 Avalonia 和 PDFium 原生依赖完整可用。ReadyToRun 与 Composite R2R 的配置同时也写在 `src/pdf_fluent.csproj` 中，因此省略这两个参数时也会按项目默认值发布。
+NativeAOT 自动执行裁剪。保留完整发布目录中的 EXE 和原生 DLL，以确保 Avalonia 和 PDFium
+原生依赖完整可用；PDB 可单独归档，安装包默认排除 PDB。发布目录应为空目录或已有的 AOT
+产物目录，避免旧 R2R 发布留下的托管 DLL 和运行时文件混入安装包。
 
 ### 编译安装包
 
@@ -288,4 +323,5 @@ C:\Program Files (x86)\Inno Setup 6\ISCC.exe
 
 ### 安装包体积较大
 
-自包含发布会包含 .NET 运行时和 PDFium 原生依赖，因此体积明显大于依赖框架的发布。这是预期结果，不应通过裁剪或移除 `runtimes` 目录来缩小安装包。
+NativeAOT 将所需托管代码和运行时组件编译到原生 EXE，但仍需要 PDFium、Skia 和 HarfBuzz
+等原生 DLL。安装包排除 PDB 调试符号；不要删除运行所需的原生 DLL 来缩小安装包。

@@ -56,7 +56,7 @@ internal sealed class SingleInstanceCoordinator : IDisposable
                     {
                         AllowSetForegroundWindow(primaryProcessId);
                     }
-                    byte[] payload = JsonSerializer.SerializeToUtf8Bytes(args);
+                    byte[] payload = JsonSerializer.SerializeToUtf8Bytes(args, AppJsonContext.Default.StringArray);
                     await client.WriteAsync(payload, timeout.Token);
                     return true;
                 }
@@ -97,7 +97,7 @@ internal sealed class SingleInstanceCoordinator : IDisposable
                 int bytesRead;
                 while ((bytesRead = await server.ReadAsync(payload, _shutdown.Token)) > 0)
                     payloadStream.Write(payload, 0, bytesRead);
-                string[]? args = JsonSerializer.Deserialize<string[]>(payloadStream.ToArray());
+                string[]? args = JsonSerializer.Deserialize(payloadStream.ToArray(), AppJsonContext.Default.StringArray);
                 if (args is not null) await handler(args);
             }
             catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)

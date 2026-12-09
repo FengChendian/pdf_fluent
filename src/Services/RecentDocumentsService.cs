@@ -22,7 +22,7 @@ public sealed class RecentDocumentsService
         {
             if (!File.Exists(_storagePath)) return [];
             var json = File.ReadAllText(_storagePath);
-            return JsonSerializer.Deserialize<List<RecentDocument>>(json) ?? [];
+            return JsonSerializer.Deserialize(json, AppJsonContext.Default.ListRecentDocument) ?? [];
         }
         catch (IOException)
         {
@@ -39,7 +39,7 @@ public sealed class RecentDocumentsService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_storagePath)!);
-            var json = JsonSerializer.Serialize(documents, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(documents.ToList(), AppJsonContext.Default.ListRecentDocument);
             File.WriteAllText(_storagePath, json);
         }
         catch (IOException)

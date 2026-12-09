@@ -209,12 +209,11 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="vm:DocumentTabViewModel">
-                                <Border Width="{Binding $parent[Window].DocumentTabWidth}" Height="40" Background="Transparent"
-                                        PointerEntered="OnTabPointerChanged" PointerExited="OnTabPointerChanged"
-                                        x:CompileBindings="False">
+                                <Border Width="{Binding $parent[views:MainWindow].DocumentTabWidth}" Height="40" Background="Transparent"
+                                        PointerEntered="OnTabPointerChanged" PointerExited="OnTabPointerChanged">
                                     <Grid>
                                         <ToggleButton x:Name="TabSelectButton" Theme="{StaticResource EdgeTabTheme}"
-                                                      Command="{Binding $parent[Window].DataContext.SelectDocumentCommand}"
+                                                      Command="{Binding $parent[views:MainWindow].((vm:MainViewModel)DataContext).SelectDocumentCommand}"
                                                       CommandParameter="{Binding}"
                                                       IsChecked="{Binding IsSelected, Mode=OneWay}"
                                                       BorderThickness="0" Padding="12,0,40,0" Cursor="Hand"
@@ -233,7 +232,7 @@
                                                 IsVisible="False" IsHitTestVisible="False" />
                                         <Button Classes="tab-close" Margin="0,0,8,0" HorizontalAlignment="Right"
                                                 VerticalAlignment="Center"
-                                                Command="{Binding $parent[Window].DataContext.CloseDocumentCommand}"
+                                                Command="{Binding $parent[views:MainWindow].((vm:MainViewModel)DataContext).CloseDocumentCommand}"
                                                 CommandParameter="{Binding}" ToolTip.Tip="关闭">
                                             <i:Icon Value="fa-solid fa-xmark" FontSize="13" Foreground="#8B92A3" />
                                         </Button>
