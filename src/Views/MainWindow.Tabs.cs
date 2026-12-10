@@ -138,11 +138,13 @@ public partial class MainWindow
     {
         if (e.Handled) return;
         if (DataContext is not MainViewModel vm || !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z &&
+        // Explorer/startup opens can leave focus outside the reader. Route
+        // document shortcuts from the window to the active reader as well.
+        if (e.Key is Key.F or Key.Z &&
             vm.SelectedDocument is { } document &&
             this.GetVisualDescendants().OfType<PdfDocumentView>().FirstOrDefault(view =>
                 view.IsEffectivelyVisible && ReferenceEquals(view.DataContext, document)) is { } reader &&
-            reader.TryHandleUndoShortcut(e)) return;
+            reader.TryHandleDocumentShortcut(e)) return;
 
         if (e.Key == Key.W && vm.SelectedDocument is { } current)
         {

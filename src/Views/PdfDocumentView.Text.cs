@@ -402,19 +402,10 @@ public partial class PdfDocumentView
     {
         if (e.Handled) return;
         if (DataContext is not DocumentTabViewModel document) return;
-        if (TryHandleUndoShortcut(e)) return;
+        if (TryHandleDocumentShortcut(e)) return;
         if (e.Key == Key.Delete && document.SelectedHighlight is { } highlight && !IsTextBoxInput(e.Source))
         {
             document.RemoveHighlight(highlight);
-            e.Handled = true;
-            return;
-        }
-
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.F)
-        {
-            document.ShowSearch();
-            SearchTextBox.Focus();
-            SearchTextBox.SelectAll();
             e.Handled = true;
             return;
         }
@@ -441,14 +432,24 @@ public partial class PdfDocumentView
         }
     }
 
-    internal bool TryHandleUndoShortcut(KeyEventArgs e)
+    internal bool TryHandleDocumentShortcut(KeyEventArgs e)
     {
-        if (e.Handled || e.KeyModifiers != KeyModifiers.Control || e.Key != Key.Z ||
-            IsTextBoxInput(e.Source) ||
+        if (e.Handled || !e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
             DataContext is not DocumentTabViewModel document) return false;
 
-        _highlightContextMenu?.Hide();
-        document.Undo();
+        if (e.Key == Key.F)
+        {
+            document.ShowSearch();
+            SearchTextBox.Focus();
+            SearchTextBox.SelectAll();
+        }
+        else if (e.Key == Key.Z && e.KeyModifiers == KeyModifiers.Control && !IsTextBoxInput(e.Source))
+        {
+            _highlightContextMenu?.Hide();
+            document.Undo();
+        }
+        else return false;
+
         e.Handled = true;
         return true;
     }

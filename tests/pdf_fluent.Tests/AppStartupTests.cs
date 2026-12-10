@@ -1,12 +1,49 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using pdf_fluent.Services;
 using pdf_fluent.ViewModels;
+using pdf_fluent.Views;
 using Xunit;
 
 namespace pdf_fluent.Tests;
 
 public sealed class AppStartupTests
 {
+    [AvaloniaFact]
+    public async Task CtrlFOpensSearchAfterStartupArgumentsWithoutClickingTheDocument()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "pdf_fluent-tests", Guid.NewGuid().ToString("N"));
+        using var viewModel = new MainViewModel(
+            new PDFiumService(),
+            new RecentDocumentsService(Path.Combine(directory, "recent.json")),
+            new FavoriteDocumentsService(Path.Combine(directory, "favorites.json")));
+        var window = new MainWindow { DataContext = viewModel };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            await App.OpenStartupDocumentsAsync(viewModel, [PdfTestHelpers.SamplePdfPath()]);
+            window.UpdateLayout();
+            DocumentTabViewModel document = Assert.Single(viewModel.OpenDocuments);
+            var reader = window.GetVisualDescendants().OfType<PdfDocumentView>().Single();
+            Assert.False(reader.IsKeyboardFocusWithin);
+            Assert.False(document.IsSearchPanelVisible);
+
+            window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, "f");
+
+            Assert.True(document.IsSearchPanelVisible);
+            Assert.True(PdfTestHelpers.Named<TextBox>(reader, "SearchTextBox").IsFocused);
+        }
+        finally
+        {
+            window.Close();
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public async Task StartupAndSubsequentArgumentsOpenTabsInTheSameViewModel()
     {
