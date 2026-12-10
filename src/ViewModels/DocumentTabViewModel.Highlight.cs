@@ -61,24 +61,34 @@ public sealed partial class DocumentTabViewModel
         // A multi-page selection uses the color chosen when the gesture finished.
         Color color = HighlightColor;
 
-        bool added = false;
+        var additions = new List<PdfHighlight>();
+        var pages = new List<PdfPageViewModel>();
         for (int pageIndex = range.Start.PageIndex; pageIndex <= range.End.PageIndex; pageIndex++)
         {
             if (pageIndex < 0 || pageIndex >= Pages.Count) continue;
+            PdfPageViewModel page = Pages[pageIndex];
             await EnsurePageHighlightsAsync(pageIndex);
             PdfTextPage text = await GetTextPageAsync(pageIndex);
+            if (!IsCurrentPage(page)) return;
             if (text.GetPageSelection(range) is not { } pageRange) continue;
             IReadOnlyList<PdfRect> rects = text.GetMergedRects(pageRange.Start, pageRange.Count);
             if (rects.Count == 0) continue;
-            Highlights.Add(new PdfHighlight(
+            additions.Add(new PdfHighlight(
                 pageIndex,
                 rects,
                 color));
-            UpdateHighlightModifiedState(pageIndex);
-            added = true;
+            pages.Add(page);
         }
 
-        if (!added) return;
+        // Publish a multi-page gesture atomically after all asynchronous loads.
+        if (additions.Count == 0 || pages.Any(page => !IsCurrentPage(page))) return;
+        foreach (PdfHighlight highlight in additions) Highlights.Add(highlight);
+        foreach (PdfPageViewModel page in pages) UpdateHighlightModifiedState(page.PageIndex);
+        RecordDocumentEdit(() =>
+        {
+            foreach (PdfHighlight highlight in additions) Highlights.Remove(highlight);
+            CompleteHighlightUndo(pages.Select(page => page.PageIndex));
+        });
         HighlightErrorMessage = null;
         ClearSelection();
         NotifyTextOverlaysChanged();
@@ -96,12 +106,27 @@ public sealed partial class DocumentTabViewModel
 
     public bool RemoveHighlight(PdfHighlight highlight)
     {
-        if (!Highlights.Remove(highlight)) return false;
+        int index = Highlights.IndexOf(highlight);
+        if (index < 0) return false;
+        Highlights.RemoveAt(index);
         if (ReferenceEquals(SelectedHighlight, highlight)) SelectedHighlight = null;
         UpdateHighlightModifiedState(highlight.PageIndex);
+        RecordDocumentEdit(() =>
+        {
+            Highlights.Insert(Math.Min(index, Highlights.Count), highlight);
+            CompleteHighlightUndo([highlight.PageIndex]);
+        });
         HighlightErrorMessage = null;
         NotifyTextOverlaysChanged();
         return true;
+    }
+
+    private void CompleteHighlightUndo(IEnumerable<int> pageIndices)
+    {
+        foreach (int pageIndex in pageIndices) UpdateHighlightModifiedState(pageIndex);
+        SelectedHighlight = null;
+        HighlightErrorMessage = null;
+        NotifyTextOverlaysChanged();
     }
 
     private void UpdateHighlightModifiedState(int pageIndex)
@@ -148,12 +173,17 @@ public sealed partial class DocumentTabViewModel
         return start < 0 ? string.Empty : text.GetText(start, end - start).TrimEnd('\r', '\n');
     }
 
-    partial void OnHasUnsavedHighlightsChanged(bool value) => OnPropertyChanged(nameof(DisplayFileName));
+    partial void OnHasUnsavedHighlightsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DisplayFileName));
+        UndoCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnSelectedHighlightChanged(PdfHighlight? value) => NotifyTextOverlaysChanged();
 
     private void ResetHighlights()
     {
+        ResetDocumentUndoHistory();
         Highlights.Clear();
         SelectedHighlight = null;
         HasUnsavedHighlights = false;
@@ -224,6 +254,13 @@ public sealed partial class DocumentTabViewModel
         string tempPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            if (!HasUnsavedHighlights) return true;
+            // Undo waits until this snapshot has either committed or failed.
+            // New edits can still be appended and are retained after saving.
+            _isSavingDocumentEdits = true;
+            UndoCommand.NotifyCanExecuteChanged();
+            int savedEditCount = _documentUndoHistory.Count;
+            var pagesAtSave = Pages;
             HashSet<int> modifiedPages = _modifiedHighlightPages.ToHashSet();
             PdfHighlight[] snapshot = Highlights
                 .Where(highlight => modifiedPages.Contains(highlight.PageIndex))
@@ -232,6 +269,7 @@ public sealed partial class DocumentTabViewModel
                 _pdfService.SaveHighlightsToTemp(FilePath, snapshot, tempPath, modifiedPages));
             _pdfService.ReleaseDocument(FilePath);
             File.Replace(tempPath, FilePath, null);
+            if (_disposed || !ReferenceEquals(Pages, pagesAtSave)) return true;
             foreach (int pageIndex in modifiedPages)
             {
                 _savedHighlightPages[pageIndex] = snapshot
@@ -239,6 +277,7 @@ public sealed partial class DocumentTabViewModel
                     .ToList();
                 UpdateHighlightModifiedState(pageIndex);
             }
+            _documentUndoHistory.RemoveRange(0, savedEditCount);
             HighlightErrorMessage = null;
             return true;
         }
@@ -249,6 +288,9 @@ public sealed partial class DocumentTabViewModel
         }
         finally
         {
+            _isSavingDocumentEdits = false;
+            ClearUndoHistoryIfClean();
+            UndoCommand.NotifyCanExecuteChanged();
             if (File.Exists(tempPath)) File.Delete(tempPath);
             _highlightSaveLock.Release();
         }

@@ -191,6 +191,7 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
 
     public List<PdfHighlight> InitialHighlights { get; } = [];
     public int SaveCallCount { get; private set; }
+    public Action? BeforeSaveHighlights { get; set; }
     public List<int> LoadedHighlightPages { get; } = [];
     public IReadOnlySet<int>? LastModifiedHighlightPages { get; private set; }
 
@@ -207,6 +208,7 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
         IReadOnlySet<int> modifiedPages)
     {
         SaveCallCount++;
+        BeforeSaveHighlights?.Invoke();
         LastModifiedHighlightPages = modifiedPages;
         File.WriteAllBytes(tempPath, []);
     }

@@ -136,7 +136,14 @@ public partial class MainWindow
 
     private async void OnWorkspaceKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Handled) return;
         if (DataContext is not MainViewModel vm || !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z &&
+            vm.SelectedDocument is { } document &&
+            this.GetVisualDescendants().OfType<PdfDocumentView>().FirstOrDefault(view =>
+                view.IsEffectivelyVisible && ReferenceEquals(view.DataContext, document)) is { } reader &&
+            reader.TryHandleUndoShortcut(e)) return;
+
         if (e.Key == Key.W && vm.SelectedDocument is { } current)
         {
             e.Handled = true;

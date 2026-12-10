@@ -745,6 +745,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        ResetDocumentUndoHistory();
         _highlightPaletteSettings.Changed -= OnHighlightPaletteSettingsChanged;
         _searchCancellation?.Cancel();
         ClearPages();

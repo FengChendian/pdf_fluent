@@ -402,6 +402,7 @@ public partial class PdfDocumentView
     {
         if (e.Handled) return;
         if (DataContext is not DocumentTabViewModel document) return;
+        if (TryHandleUndoShortcut(e)) return;
         if (e.Key == Key.Delete && document.SelectedHighlight is { } highlight && !IsTextBoxInput(e.Source))
         {
             document.RemoveHighlight(highlight);
@@ -438,6 +439,18 @@ public partial class PdfDocumentView
             document.IsHighlightMode = false;
             e.Handled = true;
         }
+    }
+
+    internal bool TryHandleUndoShortcut(KeyEventArgs e)
+    {
+        if (e.Handled || e.KeyModifiers != KeyModifiers.Control || e.Key != Key.Z ||
+            IsTextBoxInput(e.Source) ||
+            DataContext is not DocumentTabViewModel document) return false;
+
+        _highlightContextMenu?.Hide();
+        document.Undo();
+        e.Handled = true;
+        return true;
     }
 
     private static bool IsTextBoxInput(object? source) =>
