@@ -9,6 +9,7 @@ namespace pdf_fluent.Services;
 // them into empty base64 strings, breaking the favorites' thumbnail fallback.
 [JsonSourceGenerationOptions(WriteIndented = true, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(List<RecentDocument>))]
+[JsonSerializable(typeof(PdfReadingPosition))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(HighlightPaletteSettings.PaletteData))]
 internal partial class AppJsonContext : JsonSerializerContext;

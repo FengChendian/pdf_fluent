@@ -13,6 +13,7 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
         TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<int> _renderedPages = new();
     private readonly List<float> _renderScales = new();
+    private readonly List<Avalonia.PixelSize> _renderPixelSizes = new();
     private readonly List<int> _textPages = new();
     private readonly List<int> _linkPages = new();
     private readonly ManualResetEventSlim _linkGate = new(true);
@@ -82,6 +83,11 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
         }
     }
 
+    public Avalonia.PixelSize[] RenderPixelSizes
+    {
+        get { lock (_renderedPages) return _renderPixelSizes.ToArray(); }
+    }
+
     public int[] TextPages
     {
         get
@@ -94,13 +100,31 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
     public int TextLoadCancellationCount => Volatile.Read(ref _textLoadCancellationCount);
 
     public (double Width, double Height)[] GetPageSizes(string filePath) =>
-        Enumerable.Range(0, _pageCount)
+        PageSizes ?? Enumerable.Range(0, _pageCount)
             .Select(index => ((double)600, (double)(800 + index % 3 * 100)))
             .ToArray();
 
     public List<TocItem> Bookmarks { get; set; } = [];
+    public (double Width, double Height)[]? PageSizes { get; set; }
 
     public List<TocItem> GetBookmarks(string filePath) => Bookmarks;
+
+    private readonly List<(int Page, Avalonia.PixelSize Grid, Avalonia.PixelRect Region)> _tileCalls = new();
+    public (int Page, Avalonia.PixelSize Grid, Avalonia.PixelRect Region)[] TileCalls
+    {
+        get { lock (_tileCalls) return _tileCalls.ToArray(); }
+    }
+    public Func<int, Avalonia.PixelSize, Avalonia.PixelRect, CancellationToken, Avalonia.Media.Imaging.WriteableBitmap>? TileRenderer { get; set; }
+
+    public Avalonia.Media.Imaging.WriteableBitmap RenderPageRegionToWriteableBitmap(string filePath, int pageNumber,
+        Avalonia.PixelSize pagePixelSize, Avalonia.PixelRect region, CancellationToken cancellationToken = default)
+    {
+        lock (_tileCalls) _tileCalls.Add((pageNumber, pagePixelSize, region));
+        if (TileRenderer is { } render) return render(pageNumber, pagePixelSize, region, cancellationToken);
+        _renderGate.Wait(cancellationToken);
+        return new Avalonia.Media.Imaging.WriteableBitmap(region.Size, new Avalonia.Vector(96, 96),
+            Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
+    }
 
     public Avalonia.Media.Imaging.WriteableBitmap RenderPageToWriteableBitmap(
         string filePath,
@@ -127,6 +151,7 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
             width = requested.Width;
             height = requested.Height;
         }
+        lock (_renderedPages) _renderPixelSizes.Add(new Avalonia.PixelSize(width, height));
         return new Avalonia.Media.Imaging.WriteableBitmap(
             new Avalonia.PixelSize(width, height),
             new Avalonia.Vector(96, 96),

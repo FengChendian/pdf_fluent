@@ -121,7 +121,8 @@ public sealed class PdfNativePageReuseTests
             Assert.Null(document.Pages[0].Text);
             PdfPageImage image = view.PageItems.GetRealizedContainers()
                 .SelectMany(container => container.GetVisualDescendants().OfType<PdfPageImage>()).First();
-            Rect pointBounds = image.Geometry.FromLogical(new Rect(25 * 1.25, (800 - 744) * 1.25, 1, 1));
+            Rect pointBounds = image.Geometry.FromLogical(new Rect(25 * DocumentTabViewModel.LayoutScale,
+                (800 - 744) * DocumentTabViewModel.LayoutScale, 1, 1));
             Point point = image.TranslatePoint(pointBounds.TopLeft, window)!.Value;
             window.MouseMove(point);
             Assert.True(view.IsLinkCursor);

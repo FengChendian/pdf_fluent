@@ -1,6 +1,7 @@
 using System.Text.Json;
 using pdf_fluent.Models;
 using pdf_fluent.Services;
+using pdf_fluent.ViewModels;
 using Xunit;
 
 namespace pdf_fluent.Tests;
@@ -8,6 +9,25 @@ namespace pdf_fluent.Tests;
 public sealed class DocumentPersistenceTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"pdf-json-{Guid.NewGuid():N}");
+
+    [Fact]
+    public void SavingUnopenedHistoryKeepsItsLegacyScaleUntilThePositionIsUpdated()
+    {
+        using var recent = new RecentDocumentViewModel(new RecentDocument
+        {
+            FilePath = "saved.pdf",
+            ScrollLayoutVersion = 1,
+            ScrollOffsetY = 1165.5,
+        });
+        RecentDocument unopened = recent.ToModel();
+        Assert.Equal(1, unopened.ScrollLayoutVersion);
+        Assert.Equal(1165.5, unopened.ScrollOffsetY);
+
+        recent.UpdateScrollOffset(new Avalonia.Vector(0, 940.5));
+        RecentDocument migrated = recent.ToModel();
+        Assert.Equal(2, migrated.ScrollLayoutVersion);
+        Assert.Equal(940.5, migrated.ScrollOffsetY);
+    }
 
     [Fact]
     public void MissingFavoriteThumbnailRemainsNullSoItCanReuseRecentThumbnail()
@@ -37,6 +57,11 @@ public sealed class DocumentPersistenceTests : IDisposable
             ScrollOffsetY = 512.5,
             ScrollLayoutVersion = 1,
             IsUnread = true,
+            ReadingPosition = new PdfReadingPosition
+            {
+                PageNumber = 7, PageX = 143.125, PageY = 289.75, Zoom = 5,
+                ViewportAnchorX = 0.5, ViewportAnchorY = 0.1,
+            },
             Thumbnail = thumbnail,
         };
 
@@ -55,6 +80,7 @@ public sealed class DocumentPersistenceTests : IDisposable
         Assert.Equal(document.ScrollOffsetX, loaded.ScrollOffsetX);
         Assert.Equal(document.ScrollOffsetY, loaded.ScrollOffsetY);
         Assert.Equal(document.ScrollLayoutVersion, loaded.ScrollLayoutVersion);
+        Assert.Equal(document.ReadingPosition, loaded.ReadingPosition);
         Assert.Equal(document.IsUnread, loaded.IsUnread);
         Assert.Equal(thumbnail, loaded.Thumbnail);
     }

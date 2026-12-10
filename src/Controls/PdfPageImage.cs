@@ -76,10 +76,37 @@ public sealed class PdfPageImage : Control
         using (context.PushClip(new RoundedRect(destination, 2)))
         {
             context.DrawRectangle(Brushes.White, null, destination);
-            if (Page.Image is not { } bitmap) return;
-            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = InterpolationMode }))
-                context.DrawImage(bitmap, new Rect(bitmap.Size), destination);
+            if (Page.Image is { } bitmap)
+                using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = InterpolationMode }))
+                    context.DrawImage(bitmap, new Rect(bitmap.Size), destination);
+            // Animate the small overview rather than uploading a full-size page.
+            if (Document?.IsZoomAnimating != true)
+                foreach (PdfPageTile tile in Page.Tiles) DrawTile(context, tile, _geometry);
         }
+    }
+
+    private static void DrawTile(DrawingContext context, PdfPageTile tile, PdfPageGeometry geometry)
+    {
+        PixelRect core = tile.Key.Bounds, region = tile.Key.RenderBounds;
+        PixelSize grid = tile.Key.PagePixels, screen = geometry.PixelSize;
+        Rect paper = geometry.Bounds;
+        // All clips share rounded physical-pixel boundaries. Bleed supplies
+        // samples beyond the core without double-blending transparent pixels.
+        double left = Math.Round((double)core.X * screen.Width / grid.Width, MidpointRounding.AwayFromZero);
+        double top = Math.Round((double)core.Y * screen.Height / grid.Height, MidpointRounding.AwayFromZero);
+        double right = Math.Round((double)core.Right * screen.Width / grid.Width, MidpointRounding.AwayFromZero);
+        double bottom = Math.Round((double)core.Bottom * screen.Height / grid.Height, MidpointRounding.AwayFromZero);
+        var clip = new Rect(paper.X + left * paper.Width / screen.Width, paper.Y + top * paper.Height / screen.Height,
+            (right - left) * paper.Width / screen.Width, (bottom - top) * paper.Height / screen.Height);
+        var target = new Rect(paper.X + (double)region.X * paper.Width / grid.Width,
+            paper.Y + (double)region.Y * paper.Height / grid.Height,
+            (double)region.Width * paper.Width / grid.Width, (double)region.Height * paper.Height / grid.Height);
+        using (context.PushClip(clip))
+        using (context.PushRenderOptions(new RenderOptions
+        {
+            BitmapInterpolationMode = grid == screen ? BitmapInterpolationMode.None : BitmapInterpolationMode.LowQuality,
+        }))
+            context.DrawImage(tile.Image, new Rect(tile.Image.Size), target);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -124,7 +151,7 @@ public sealed class PdfPageImage : Control
     {
         if (e.PropertyName is nameof(PdfPageViewModel.PageWidth) or nameof(PdfPageViewModel.PageHeight))
             UpdateGeometry();
-        if (e.PropertyName == nameof(PdfPageViewModel.Image)) InvalidateVisual();
+        if (e.PropertyName is nameof(PdfPageViewModel.Image) or nameof(PdfPageViewModel.Tiles)) InvalidateVisual();
     }
 
     private void OnDocumentChanged(object? sender, PropertyChangedEventArgs e)

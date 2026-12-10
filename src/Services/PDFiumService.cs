@@ -149,6 +149,20 @@ namespace pdf_fluent.Services
             float scale = 1f,
             CancellationToken cancellationToken = default,
             PixelSize? targetPixelSize = null)
+            => RenderPageBitmap(filePath, pageNumber, scale, cancellationToken, targetPixelSize, null);
+
+        public WriteableBitmap RenderPageRegionToWriteableBitmap(string filePath, int pageNumber,
+            PixelSize pagePixelSize, PixelRect region, CancellationToken cancellationToken = default)
+        {
+            if (region.X < 0 || region.Y < 0 || region.Width <= 0 || region.Height <= 0 ||
+                (long)region.X + region.Width > pagePixelSize.Width ||
+                (long)region.Y + region.Height > pagePixelSize.Height)
+                throw new ArgumentOutOfRangeException(nameof(region));
+            return RenderPageBitmap(filePath, pageNumber, 1, cancellationToken, pagePixelSize, region);
+        }
+
+        private WriteableBitmap RenderPageBitmap(string filePath, int pageNumber, float scale,
+            CancellationToken cancellationToken, PixelSize? targetPixelSize, PixelRect? region)
         {
             if (targetPixelSize is { } size && (size.Width <= 0 || size.Height <= 0))
                 throw new ArgumentOutOfRangeException(nameof(targetPixelSize));
@@ -159,12 +173,13 @@ namespace pdf_fluent.Services
                 cancellationToken.ThrowIfCancellationRequested();
                 var document = GetOrLoadDocument(filePath);
                 StartupTrace.Mark($"PDFiumService.RenderPageToWriteableBitmap.enter (page {pageNumber})");
-                result = RenderSinglePage(document, pageNumber, scale, (page, width, height, hasTransparency) =>
+                WriteableBitmap Render(FpdfPageT page, int width, int height, bool hasTransparency)
                 {
                     needsPremultiplication = hasTransparency;
                     cancellationToken.ThrowIfCancellationRequested();
+                    PixelRect area = region ?? new PixelRect(0, 0, width, height);
                     var bitmap = new WriteableBitmap(
-                        new PixelSize(width, height),
+                        new PixelSize(area.Width, area.Height),
                         new Vector(96, 96),
                         PixelFormat.Bgra8888,
                         hasTransparency ? AlphaFormat.Premul : AlphaFormat.Opaque);
@@ -173,7 +188,8 @@ namespace pdf_fluent.Services
                         using (var target = bitmap.Lock())
                         {
                             RenderPageIntoBuffer(
-                                page, width, height, target.Address, target.RowBytes, hasTransparency, cancellationToken);
+                                page, area.Width, area.Height, target.Address, target.RowBytes, hasTransparency, cancellationToken,
+                                new PixelRect(-area.X, -area.Y, width, height));
                         }
 
                         return bitmap;
@@ -183,12 +199,19 @@ namespace pdf_fluent.Services
                         bitmap.Dispose();
                         throw;
                     }
-                }, targetPixelSize);
+                }
+                if (region is not null)
+                {
+                    var cached = GetTileRenderPage(filePath, pageNumber, document);
+                    PixelSize full = targetPixelSize!.Value;
+                    result = Render(cached.Page, full.Width, full.Height, cached.HasTransparency);
+                }
+                else result = RenderSinglePage(document, pageNumber, scale, Render, targetPixelSize);
             }
 
             try
             {
-                // Native handles are closed now. CPU-only conversion must not
+                // Native rendering is complete. CPU-only conversion must not
                 // block text extraction or other documents on PDFium's lock.
                 if (needsPremultiplication)
                 {
@@ -343,7 +366,8 @@ namespace pdf_fluent.Services
             IntPtr buffer,
             int stride,
             bool hasTransparency,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            PixelRect? pageDisplay = null)
         {
             const int renderToBeContinued = 1;
             const int renderDone = 2;
@@ -376,7 +400,8 @@ namespace pdf_fluent.Services
                     uint clearColor = hasTransparency ? 0u : uint.MaxValue;
                     fpdfview.FPDFBitmapFillRect(bitmap, 0, 0, width, height, clearColor);
                     int status = fpdf_progressive.FPDF_RenderPageBitmapStart(
-                        bitmap, page, 0, 0, width, height, 0,
+                        bitmap, page, pageDisplay?.X ?? 0, pageDisplay?.Y ?? 0,
+                        pageDisplay?.Width ?? width, pageDisplay?.Height ?? height, 0,
                         (int)(RenderFlags.RenderAnnotations | RenderFlags.OptimizeTextForLcd), pause);
                     while (status == renderToBeContinued && !cancellationToken.IsCancellationRequested)
                         status = fpdf_progressive.FPDF_RenderPageContinue(page, pause);
@@ -439,6 +464,7 @@ namespace pdf_fluent.Services
         {
             lock (_pageLock)
             {
+                if (_tileRenderPage?.FilePath == filePath) ReleaseTileRenderPage();
                 ReleaseTextPagesForFile(filePath);
                 if (_pdfDocumentCache.TryRemove(filePath, out var document))
                     fpdfview.FPDF_CloseDocument(document);
@@ -520,6 +546,7 @@ namespace pdf_fluent.Services
         {
             lock (_pageLock)
             {
+                ReleaseTileRenderPage();
                 foreach (var key in _nativePages.Keys.ToArray()) ReleaseNativeTextPage(key);
 
                 foreach (var kv in _pdfDocumentCache)

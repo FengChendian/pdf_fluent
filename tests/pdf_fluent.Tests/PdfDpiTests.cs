@@ -41,16 +41,16 @@ public sealed class PdfDpiTests
             // On a 100% screen one bitmap pixel covers exactly one layout unit.
             int dipWidth = (int)Math.Round(page.PageWidth);
             Assert.InRange(page.Image!.PixelSize.Width, dipWidth - 2, dipWidth + 2);
-            Assert.Equal(1.25, page.RenderedScale, 3);
+            Assert.Equal(1.0, page.RenderedScale, 3);
 
             // Drag the window to a 200% (4K) monitor: the same page has to be
             // re-rendered with twice the bitmap resolution to stay crisp.
             SimulateMonitorScaling(window, 2.0);
             await WaitUntilAsync(
-                () => page.Image is not null && Math.Abs(page.RenderedScale - 2.5) < 0.01,
+                () => page.Image is not null && Math.Abs(page.RenderedScale - 2.0) < 0.01,
                 TimeSpan.FromSeconds(30));
 
-            Assert.Equal(2.5, page.RenderedScale, 3);
+            Assert.Equal(2.0, page.RenderedScale, 3);
             Assert.InRange(page.Image!.PixelSize.Width, (dipWidth * 2) - 2, (dipWidth * 2) + 2);
         }
         finally
@@ -76,13 +76,13 @@ public sealed class PdfDpiTests
 
             PdfPageViewModel page = document.Pages[0];
             await WaitUntilAsync(() => page.Image is not null, TimeSpan.FromSeconds(5));
-            Assert.Equal(1.25, page.RenderedScale, 3);
+            Assert.Equal(1.0, page.RenderedScale, 3);
 
             document.RenderScaling = 2.0;
             await WaitUntilAsync(
-                () => Math.Abs(page.RenderedScale - 2.5) < 0.01,
+                () => Math.Abs(page.RenderedScale - 2.0) < 0.01,
                 TimeSpan.FromSeconds(5));
-            Assert.Equal(2.5, page.RenderedScale, 3);
+            Assert.Equal(2.0, page.RenderedScale, 3);
             var sharper = page.Image;
             int renders = service.RenderCallCount;
 
@@ -90,7 +90,7 @@ public sealed class PdfDpiTests
             window.UpdateLayout();
 
             Assert.Same(sharper, page.Image);
-            Assert.Equal(2.5, page.RenderedScale, 3);
+            Assert.Equal(2.0, page.RenderedScale, 3);
             Assert.Equal(renders, service.RenderCallCount);
         }
         finally
@@ -117,16 +117,15 @@ public sealed class PdfDpiTests
             window.Show();
             window.UpdateLayout();
 
-            // 1.25 layout scale × 2.5 zoom × 2.0 screen scaling = 6.25 would
-            // produce huge bitmaps (and text is unreadable at that size
-            // anyway), so the render scale is clamped.
-            document.RenderScaling = 2.0;
+            // 5.0 zoom × 3.0 screen scaling = 15 exceeds the 10 px/pt cap.
+            document.RenderScaling = 3.0;
             PdfPageViewModel page = document.Pages[0];
             await WaitUntilAsync(
-                () => Math.Abs(page.RenderedScale - DocumentTabViewModel.MaxRenderScale) < 0.01,
+                () => page.IsTiled && page.TilePagePixels == new PixelSize(6000, 8000) && document.PendingTileCount == 0,
                 TimeSpan.FromSeconds(5));
 
-            Assert.Equal(DocumentTabViewModel.MaxRenderScale, page.RenderedScale, 3);
+            Assert.Equal(1.0, page.RenderedScale, 3); // Overview remains small.
+            Assert.Contains(service.TileCalls, call => call.Grid == new PixelSize(6000, 8000));
             Assert.All(service.RenderScales, scale =>
                 Assert.True(scale <= DocumentTabViewModel.MaxRenderScale + 0.001f));
         }
@@ -162,9 +161,9 @@ public sealed class PdfDpiTests
 
             PdfPageViewModel page = document.Pages[0];
             await WaitUntilAsync(
-                () => Math.Abs(page.RenderedScale - 2.5) < 0.01,
+                () => Math.Abs(page.RenderedScale - 2.0) < 0.01,
                 TimeSpan.FromSeconds(5));
-            Assert.Equal(2.5, page.RenderedScale, 3);
+            Assert.Equal(2.0, page.RenderedScale, 3);
         }
         finally
         {

@@ -110,7 +110,12 @@ public partial class PdfDocumentView : UserControl
 
     private void CaptureScrollOffset()
     {
-        if (_scrollOffsetToRestore is null) _observedDocument?.UpdateScrollOffset(DocumentScroller.Offset);
+        if (_scrollOffsetToRestore is null && _observedDocument is { } document)
+        {
+            document.UpdateScrollOffset(DocumentScroller.Offset);
+            CaptureReadingPosition(document);
+            UpdateTileViewports(document);
+        }
     }
 
     private void OnDocumentScrollChanged(object? sender, ScrollChangedEventArgs e)
@@ -122,7 +127,7 @@ public partial class PdfDocumentView : UserControl
             SetLinkStatus(null);
             if (!_isSelectingText) DocumentScroller.Cursor = DefaultCursor;
         }
-        if (_scrollOffsetToRestore is null) _observedDocument?.UpdateScrollOffset(DocumentScroller.Offset);
+        CaptureScrollOffset();
     }
 
     private void ResetZoomController()
@@ -426,13 +431,15 @@ public partial class PdfDocumentView : UserControl
 
     private bool RestoreScrollOffset(DocumentTabViewModel document)
     {
-        if (_scrollOffsetToRestore is not Vector offset ||
+        if (_scrollOffsetToRestore is null ||
             document.PageCount == 0 || DocumentScroller.Extent.Height <= 0)
         {
             return false;
         }
 
+        if (!TryGetReadingPositionOffset(document, out Vector offset)) return false;
         _scrollOffsetToRestore = null;
+        document.CompleteReadingPositionRestore();
         double maxX = Math.Max(0, DocumentScroller.Extent.Width - DocumentScroller.Viewport.Width);
         double maxY = Math.Max(0, DocumentScroller.Extent.Height - DocumentScroller.Viewport.Height);
         Vector restored = new(
@@ -440,6 +447,8 @@ public partial class PdfDocumentView : UserControl
             Math.Clamp(offset.Y, 0, maxY));
         bool changed = DocumentScroller.Offset != restored;
         DocumentScroller.Offset = restored;
+        document.UpdateScrollOffset(restored);
+        CaptureReadingPosition(document);
         return changed;
     }
 
@@ -470,6 +479,8 @@ public partial class PdfDocumentView : UserControl
 
         document.SyncRealizedPages(
             realizedPages, visiblePages, panel?.ScrollDirection ?? 0, panel?.CurrentPageIndex);
+        CaptureReadingPosition(document);
+        UpdateTileViewports(document, panel);
         if (_deferredPageRenders)
         {
             _deferredPageRenders = false;

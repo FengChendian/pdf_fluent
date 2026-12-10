@@ -74,12 +74,12 @@ public sealed class PdfZoomTests
         using ZoomTestHarness ZoomTestHarness = await ZoomTestHarness.CreateAsync(windowWidth: 900, windowHeight: 700);
 
         (PdfPageViewModel page, Rect before) = ZoomTestHarness.PageAt(0);
-        Assert.InRange(before.X, 74.5, 75.5);
+        Assert.InRange(before.X, 149.5, 150.5);
 
         Point pointer = new(ZoomTestHarness.Viewport.Width * 0.75, before.Y + (before.Height * 0.4));
         double centreX = ZoomTestHarness.Viewport.Width / 2;
         double fillZoom = (ZoomTestHarness.Viewport.Width - 48) / before.Width;
-        Assert.InRange(fillZoom, 1.13, 1.14);
+        Assert.InRange(fillZoom, 1.41, 1.43);
 
         Rect? previous = null;
         double previousZoom = 0;
@@ -271,12 +271,14 @@ public sealed class PdfZoomTests
         AssertPointNear(pointer, harness.VisualPoint(page.PageIndex, fractionX, fractionY));
     }
 
-    [AvaloniaFact]
-    public async Task ZoomPreservesPointerPositionWhenContentScrollsInBothAxes()
+    [AvaloniaTheory]
+    [InlineData(2.0)]
+    [InlineData(5.0)]
+    public async Task ZoomPreservesPointerPositionWhenContentScrollsInBothAxes(double initialZoom)
     {
         using ZoomTestHarness ZoomTestHarness = await ZoomTestHarness.CreateAsync(windowWidth: 900, windowHeight: 700);
 
-        ZoomTestHarness.SetZoomImmediately(1.5);
+        ZoomTestHarness.SetZoomImmediately(initialZoom);
         ZoomTestHarness.UpdateLayout();
         ZoomTestHarness.Scroller.Offset = new Vector(120, 900);
         ZoomTestHarness.UpdateLayout();
@@ -290,7 +292,7 @@ public sealed class PdfZoomTests
         ZoomTestHarness.Zoom.FinishAnimation();
         ZoomTestHarness.UpdateLayout();
 
-        Assert.Equal(1.25, ZoomTestHarness.Document.Zoom, 6);
+        Assert.Equal(initialZoom - 0.25, ZoomTestHarness.Document.Zoom, 6);
 
         Rect after = ZoomTestHarness.PageRect(page.PageIndex);
         AssertPointNear(pointer, new Point(
@@ -396,9 +398,9 @@ public sealed class PdfZoomTests
         ZoomTestHarness.Zoom.FinishAnimation();
         Assert.Same(bitmap, page.Image);
 
-        await ZoomTestHarness.WaitForAsync(() => Math.Abs(page.RenderedScale - 1.5625) < 0.01);
+        await ZoomTestHarness.WaitForAsync(() => Math.Abs(page.RenderedScale - 1.25) < 0.01);
         Assert.NotNull(page.Image);
-        Assert.Equal(1.5625, page.RenderedScale, 3);
+        Assert.Equal(1.25, page.RenderedScale, 3);
     }
 
     [AvaloniaFact]
@@ -886,7 +888,7 @@ public sealed class PdfZoomTests
             PdfPageViewModel page = document.Pages[0];
             await WaitUntilAsync(() => page.Image is not null, TimeSpan.FromSeconds(30));
             int widthAtOneHundredPercent = page.Image!.PixelSize.Width;
-            Assert.Equal(1.25, page.RenderedScale, 3);
+            Assert.Equal(1.0, page.RenderedScale, 3);
 
             view.EnsureZoomController();
             view.ZoomController!.ZoomBy(0.25, anchorViewportPoint: null);
@@ -896,7 +898,7 @@ public sealed class PdfZoomTests
             // The previous bitmap stays visible while the page re-renders.
             Assert.NotNull(page.Image);
             await WaitUntilAsync(
-                () => Math.Abs(page.RenderedScale - 1.5625) < 0.01,
+                () => Math.Abs(page.RenderedScale - 1.25) < 0.01,
                 TimeSpan.FromSeconds(30));
             Assert.True(
                 page.Image!.PixelSize.Width > widthAtOneHundredPercent,
@@ -910,7 +912,7 @@ public sealed class PdfZoomTests
                 window.UpdateLayout();
 
                 Assert.Same(sharper, page.Image);
-                Assert.Equal(1.5625, page.RenderedScale, 3);
+                Assert.Equal(1.25, page.RenderedScale, 3);
             }
 
             Assert.Equal(0.75, document.Zoom, 6);

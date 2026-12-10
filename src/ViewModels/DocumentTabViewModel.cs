@@ -16,19 +16,19 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     /// one bitmap pixel always maps to one physical pixel on screen at the
     /// current zoom, which is what keeps the image sharp on HiDPI displays.
     /// </summary>
-    public const double LayoutScale = 1.25;
+    public const double LayoutScale = 1.0;
 
     public const double MinZoom = 0.5;
-    public const double MaxZoom = 2.5;
+    public const double MaxZoom = 5.0;
 
     /// <summary>
     /// Upper bound for the bitmap resolution in device pixels per PDF point
-    /// (~360 DPI).  Beyond this the bitmap is upscaled instead of re-rendered:
+    /// (~720 DPI).  Beyond this the bitmap is upscaled instead of re-rendered:
     /// it bounds both memory (pixel count grows quadratically) and the work
-    /// done on the render thread.  A 200% screen reaches this bound at 200%
-    /// zoom, a 100% screen only above the maximum zoom.
+    /// done on the render thread.  A 200% screen reaches this bound at 500%
+    /// zoom; the bitmap-edge limit may constrain large pages earlier.
     /// </summary>
-    public const double MaxRenderScale = 5.0;
+    public const double MaxRenderScale = 10.0;
 
     /// <summary>
     /// Upper bound for a single bitmap edge.  Large pages at high zoom would
@@ -80,17 +80,27 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     private double _renderZoom = 1;
     private double _renderScaling = 1;
     private double _appliedScaling = 1;
+    private int _savedScrollLayoutVersion;
 
     public DocumentTabViewModel(
         string filePath,
         IPdfDocumentService pdfService,
         Avalonia.Vector? scrollOffset = null,
-        HighlightPaletteSettings? highlightPaletteSettings = null)
+        HighlightPaletteSettings? highlightPaletteSettings = null,
+        int savedScrollLayoutVersion = RecentDocument.CurrentScrollLayoutVersion,
+        PdfReadingPosition? readingPosition = null)
     {
         FilePath = filePath;
         _pdfService = pdfService;
         _highlightPaletteSettings = highlightPaletteSettings ?? new HighlightPaletteSettings(null);
         _highlightPaletteSettings.Changed += OnHighlightPaletteSettingsChanged;
+        _savedScrollLayoutVersion = savedScrollLayoutVersion;
+        if (readingPosition is { IsValid: true })
+        {
+            _zoom = Math.Clamp(readingPosition.Zoom, MinZoom, MaxZoom);
+            ReadingPosition = readingPosition with { Zoom = _zoom };
+            PendingReadingPosition = ReadingPosition;
+        }
         UpdateScrollOffset(scrollOffset ?? default);
         _ = RenderWorkerAsync();
     }
@@ -100,8 +110,9 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     public double VisualZoom => _visualZoom ?? _zoom;
     public bool IsZoomAnimating => _visualZoom.HasValue;
     public int ZoomPercent => (int)Math.Round(VisualZoom * 100);
+    internal int ScrollLayoutVersion => _savedScrollLayoutVersion;
     public bool IsLoaded => !IsLoading;
-    internal int PendingRenderCount => _renderRequests.Count;
+    internal int PendingRenderCount => _renderRequests.Count + _tileRequests.Count;
     internal int QueuedRenderCount => _visibleRenderQueue.Count + _prefetchRenderQueue.Count;
     internal bool IsRenderingSuspended => _renderingSuspended;
 
@@ -204,6 +215,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
             var pages = new ObservableCollection<PdfPageViewModel>(
                 sizes.Select((size, index) =>
                     new PdfPageViewModel(index, size.Width, size.Height, _zoom)));
+            MigrateSavedScrollOffset(pages);
             PageCount = sizes.Length;
             Pages = pages;
             SetTableOfContents(bookmarks);
@@ -236,6 +248,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         }
         if (isVisible) _ = ObserveHighlightLoadAsync(page);
         page.SetZoom(_zoom, notify: true);
+        RefreshPageTiles(page);
 
         if (page.Image is not null && IsRenderedAtCurrentScale(page))
         {
@@ -251,6 +264,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     {
         _realizedPages.Remove(page);
         _visiblePages.Remove(page);
+        _tileViewports.Remove(page);
         CancelAutomaticLinkLoadsExcept(_visiblePages);
         CancelAutomaticTextLoad(page);
         if (_renderRequests.TryGetValue(page.PageIndex, out RenderRequest? request))
@@ -259,6 +273,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
             else request.Cancel();
         }
 
+        ReconcileTiles();
         TrimCache();
     }
 
@@ -305,6 +320,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
                 MoveRequestToQueue(request, _visiblePages.Contains(request.Page));
         }
 
+        ReconcileTiles();
         TrimCache();
     }
 
@@ -317,6 +333,8 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     {
         if (_disposed) return;
         _renderingSuspended = true;
+        _renderVersion++;
+        CancelAllRenders();
     }
 
     /// <summary>
@@ -328,6 +346,9 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         if (_disposed) return;
         _renderingSuspended = false;
         CommitRenderState();
+        foreach (PdfPageViewModel page in _realizedPages.ToArray())
+            EnqueueRender(page, _visiblePages.Contains(page));
+        ReconcileTiles();
     }
 
     [RelayCommand]
@@ -360,7 +381,9 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     /// </summary>
     private double ComputeRenderScale(PdfPageViewModel page)
     {
-        double scale = Math.Min(MaxRenderScale, LayoutScale * _renderZoom * _renderScaling);
+        if (NeedsTiling(page))
+            return Math.Min(1.0, PreviewEdgePixels / Math.Max(page.PointWidth, page.PointHeight));
+        double scale = FullRenderScale(page);
 
         double longestEdge = Math.Max(page.PointWidth, page.PointHeight);
         if (longestEdge * scale > MaxBitmapEdgePixels)
@@ -379,6 +402,8 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     private bool IsRenderedAtCurrentScale(PdfPageViewModel page)
     {
         if (page.Image is null || double.IsNaN(page.RenderedScale)) return false;
+        if (NeedsTiling(page) &&
+            (page.Image.PixelSize.Width > PreviewEdgePixels || page.Image.PixelSize.Height > PreviewEdgePixels)) return false;
 
         double required = ComputeRenderScale(page);
         PixelSize rendered = PdfPageGeometry.GetPixelSize(page.PointWidth, page.PointHeight, page.RenderedScale);
@@ -408,10 +433,12 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         // Bitmaps already on screen stay visible while the re-render runs.
         foreach (PdfPageViewModel page in _realizedPages.ToArray())
             EnqueueRender(page, _visiblePages.Contains(page));
+        ReconcileTiles();
     }
 
     private void EnqueueRender(PdfPageViewModel page, bool isVisible)
     {
+        RefreshPageTiles(page);
         if (IsRenderedAtCurrentScale(page)) return;
 
         if (_renderRequests.TryGetValue(page.PageIndex, out RenderRequest? existing))
@@ -458,8 +485,14 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
             {
                 await _renderSignal.WaitAsync(_workerCancellation.Token);
                 if (_disposed) return;
-                if (!TryDequeue(out RenderRequest request)) continue;
-                await RenderPageAsync(request);
+                if (_visibleRenderQueue.Count > 0 && TryDequeue(out RenderRequest visiblePage))
+                    await RenderPageAsync(visiblePage);
+                else if (TryDequeueTile(visible: true, out TileRenderRequest visibleTile))
+                    await RenderTileAsync(visibleTile);
+                else if (TryDequeue(out RenderRequest page))
+                    await RenderPageAsync(page);
+                else if (TryDequeueTile(visible: false, out TileRenderRequest tile))
+                    await RenderTileAsync(tile);
             }
         }
         catch (OperationCanceledException)
@@ -629,8 +662,9 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
 
     private void TrimCache()
     {
-        while (_cacheBytes > MaxBitmapCacheBytes)
+        while (TotalCachedBitmapBytes > MaxBitmapCacheBytes)
         {
+            if (TrimOneTile()) continue;
             LinkedListNode<PdfPageViewModel>? node = _cacheLru.Last;
             while (node is not null && _realizedPages.Contains(node.Value)) node = node.Previous;
             if (node is null) break;
@@ -670,10 +704,12 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         _visibleRenderQueue.Clear();
         _prefetchRenderQueue.Clear();
         _renderRequests.Clear();
+        CancelTileRenders();
     }
 
     private void ClearBitmaps()
     {
+        ClearTileCache();
         foreach (var page in Pages) page.ClearImage();
         _cacheLru.Clear();
         _cacheNodes.Clear();
@@ -688,6 +724,9 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         CancelAllRenders();
         _realizedPages.Clear();
         _visiblePages.Clear();
+        _tileViewports.Clear();
+        _wantedTiles.Clear();
+        _visibleTiles.Clear();
         CancelAutomaticTextLoadsExcept(_visiblePages);
         CancelAutomaticLinkLoadsExcept(_visiblePages);
         _renderZoom = _zoom;

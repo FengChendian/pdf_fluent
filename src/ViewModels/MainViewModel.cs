@@ -235,7 +235,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StatusMessage = null;
         RecentDocumentViewModel? recent = RecentDocuments.FirstOrDefault(d =>
             string.Equals(d.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
-        var document = new DocumentTabViewModel(filePath, _pdfService, recent?.ScrollOffset, _highlightPaletteSettings)
+        var document = new DocumentTabViewModel(filePath, _pdfService, recent?.ScrollOffset, _highlightPaletteSettings,
+            recent?.ScrollLayoutVersion ?? RecentDocument.CurrentScrollLayoutVersion, recent?.ReadingPosition)
         {
             IsFavorite = FavoriteDocuments.Any(d =>
                 string.Equals(d.FilePath, filePath, StringComparison.OrdinalIgnoreCase)),
@@ -431,7 +432,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             LastOpened = DateTimeOffset.Now,
             ScrollOffsetX = document.ScrollOffset.X,
             ScrollOffsetY = document.ScrollOffset.Y,
-            ScrollLayoutVersion = 1,
+            ScrollLayoutVersion = RecentDocument.CurrentScrollLayoutVersion,
+            ReadingPosition = document.ReadingPosition,
             Thumbnail = thumbnail,
         }, RemoveRecentDocumentCommand));
 
@@ -461,7 +463,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             string.Equals(d.FilePath, document.FilePath, StringComparison.OrdinalIgnoreCase));
         if (recent is null) return;
 
-        recent.UpdateScrollOffset(document.ScrollOffset);
+        recent.UpdateScrollOffset(document.ScrollOffset, document.ScrollLayoutVersion, document.ReadingPosition);
         _recentService.Save(RecentDocuments.Select(d => d.ToModel()));
     }
 

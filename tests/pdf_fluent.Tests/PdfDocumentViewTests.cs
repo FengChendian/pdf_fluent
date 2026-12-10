@@ -15,6 +15,36 @@ namespace pdf_fluent.Tests;
 public sealed class PdfDocumentViewTests
 {
     [AvaloniaFact]
+    public async Task ToolbarAndCtrlWheelReachFiveHundredPercentAndRespectBothLimits()
+    {
+        using ZoomTestHarness harness = await ZoomTestHarness.CreateAsync();
+        Button zoomIn = Named<Button>(harness.View, "ZoomInButton");
+        Button zoomOut = Named<Button>(harness.View, "ZoomOutButton");
+        TextBlock percentage = Named<Grid>(harness.View, "ZoomControls").Children.OfType<TextBlock>().Single();
+
+        harness.SetZoomImmediately(4.75);
+        Click(harness.Window, zoomIn);
+        harness.Zoom.FinishAnimation();
+        harness.UpdateLayout();
+        Assert.Equal(5.0, harness.Document.Zoom);
+        Assert.Equal("500%", percentage.Text);
+        Assert.Equal(3000, harness.Document.Pages[0].PageWidth);
+
+        Point pointer = harness.ToWindow(new Point(400, 300));
+        harness.Window.MouseWheel(pointer, new Vector(0, 1), RawInputModifiers.Control);
+        harness.Zoom.FinishAnimation();
+        Assert.Equal(5.0, harness.Document.Zoom);
+        Click(harness.Window, zoomIn);
+        harness.Zoom.FinishAnimation();
+        Assert.Equal(5.0, harness.Document.Zoom);
+
+        harness.SetZoomImmediately(0.5);
+        Click(harness.Window, zoomOut);
+        harness.Zoom.FinishAnimation();
+        Assert.Equal(0.5, harness.Document.Zoom);
+    }
+
+    [AvaloniaFact]
     public async Task CtrlWheelChangesZoomWhilePlainWheelDoesNot()
     {
         using var service = new FakePdfDocumentService(pageCount: 3);

@@ -279,18 +279,21 @@ public sealed class DocumentTabViewModelTests
     [AvaloniaFact]
     public async Task CacheBudgetUsesActualBitmapSizeAfterReRenderingAtHigherScale()
     {
-        // 320x400 pt pages render to 400x500 px at the 1.25 px/pt baseline
-        // (0.76 MiB) and to 1600x2000 px at the 5.0 px/pt cap (12.2 MiB) once
-        // the window is on a 400% screen. Re-rendering a cached page replaces
+        // 320x400 pt pages render to 320x400 px at the 1 px/pt baseline
+        // (0.49 MiB) and to 1600x2000 px at 5 px/pt (12.2 MiB) once
+        // zoom reaches 500%. These small pages stay on the whole-page path.
+        // Re-rendering a cached page replaces
         // its bitmap without changing the page index, so the LRU has to
-        // account the new size instead of the one it first stored. 24 large
-        // bitmaps are 293 MiB, i.e. above the 256 MiB budget.
+        // account the new size instead of the one it first stored.
         const int pageCount = 32;
         const int pagesRendered = 24;
         const long cacheLimit = 256L * 1024 * 1024;
 
         using var service = new FakePdfDocumentService(
-            pageCount, renderWidth: 320, renderHeight: 400, scaleRenderSize: true);
+            pageCount, renderWidth: 320, renderHeight: 400, scaleRenderSize: true)
+        {
+            PageSizes = Enumerable.Repeat((320d, 400d), pageCount).ToArray(),
+        };
         using var document = new DocumentTabViewModel("unused.pdf", service);
         await document.LoadAsync();
         service.AllowRenders();
@@ -305,13 +308,16 @@ public sealed class DocumentTabViewModelTests
 
         Assert.Equal(pagesRendered, document.CachedPageCount);
 
-        document.RenderScaling = 4.0;
+        document.Zoom = 5.0;
+        document.RenderScaling = 1.0;
+        document.ResumeRendering();
         for (int index = 0; index < pagesRendered; index++)
         {
             PdfPageViewModel page = document.Pages[index];
             document.EnsurePageRendered(page);
             await WaitUntilAsync(
-                () => page.Image is not null && Math.Abs(page.RenderedScale - 5.0) < 0.01);
+                () => page.Image is not null && Math.Abs(page.RenderedScale -
+                    5.0) < 0.01);
             document.ReleasePage(page);
         }
 

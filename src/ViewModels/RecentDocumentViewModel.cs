@@ -22,6 +22,9 @@ public sealed class RecentDocumentViewModel(
     public Avalonia.Vector ScrollOffset { get; private set; } = new(
         document.ScrollOffsetX,
         Math.Max(0, document.ScrollOffsetY - (document.ScrollLayoutVersion == 0 ? 48 : 0)));
+    public int ScrollLayoutVersion { get; private set; } = Math.Max(1, document.ScrollLayoutVersion);
+    public PdfReadingPosition? ReadingPosition { get; private set; } =
+        document.ReadingPosition is { IsValid: true } ? document.ReadingPosition : null;
     public bool IsUnread { get; private set; } = document.IsUnread;
     public string PageCountText => $"{PageCount} 页";
     public string LastOpenedText => LastOpened.ToLocalTime().ToString("MM月dd日 HH:mm");
@@ -34,7 +37,14 @@ public sealed class RecentDocumentViewModel(
 
     public void MarkAsRead() => IsUnread = false;
 
-    public void UpdateScrollOffset(Avalonia.Vector offset) => ScrollOffset = offset;
+    public void UpdateScrollOffset(Avalonia.Vector offset,
+        int layoutVersion = RecentDocument.CurrentScrollLayoutVersion,
+        PdfReadingPosition? readingPosition = null)
+    {
+        ScrollOffset = offset;
+        ScrollLayoutVersion = layoutVersion;
+        ReadingPosition = readingPosition;
+    }
 
     public void UpdateThumbnail(byte[]? data)
     {
@@ -50,7 +60,8 @@ public sealed class RecentDocumentViewModel(
         LastOpened = LastOpened,
         ScrollOffsetX = ScrollOffset.X,
         ScrollOffsetY = ScrollOffset.Y,
-        ScrollLayoutVersion = 1,
+        ScrollLayoutVersion = ScrollLayoutVersion,
+        ReadingPosition = ReadingPosition,
         IsUnread = IsUnread,
         Thumbnail = _thumbnailData,
     };

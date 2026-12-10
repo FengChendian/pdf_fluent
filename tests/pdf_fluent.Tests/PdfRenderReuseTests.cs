@@ -23,7 +23,7 @@ public sealed class PdfRenderReuseTests
 
         PdfPageViewModel page = harness.Document.Pages[0];
         await harness.WaitForAsync(() => page.Image is not null);
-        Assert.Equal(1.25, page.RenderedScale, 3);
+        Assert.Equal(1.0, page.RenderedScale, 3);
 
         Avalonia.Point? anchor = useRelativeZoom ? null : new Avalonia.Point(400, 300);
         void ChangeZoom(double target)
@@ -64,7 +64,7 @@ public sealed class PdfRenderReuseTests
 
         harness.Zoom.ZoomBy(0.25, anchorViewportPoint: null);
         harness.Zoom.FinishAnimation();
-        await harness.WaitForAsync(() => Math.Abs(page.RenderedScale - 1.5625) < 0.01);
+        await harness.WaitForAsync(() => Math.Abs(page.RenderedScale - 1.25) < 0.01);
         int renders = harness.RenderCountFor(page.PageIndex);
 
         for (int i = 0; i < 3; i++)
@@ -79,7 +79,7 @@ public sealed class PdfRenderReuseTests
         }
 
         Assert.Equal(1.25, harness.Document.Zoom, 6);
-        Assert.Equal(1.5625, page.RenderedScale, 3);
+        Assert.Equal(1.25, page.RenderedScale, 3);
         Assert.Equal(renders, harness.RenderCountFor(page.PageIndex));
     }
 
@@ -97,7 +97,7 @@ public sealed class PdfRenderReuseTests
         harness.Zoom.FinishAnimation();
         harness.UpdateLayout();
 
-        await harness.WaitForAsync(() => Math.Abs(page.RenderedScale - 1.875) < 0.01);
+        await harness.WaitForAsync(() => Math.Abs(page.RenderedScale - 1.5) < 0.01);
         Assert.True(
             harness.RenderCountFor(page.PageIndex) > renders,
             "放大到超出当前位图分辨率时应该重新渲染。");

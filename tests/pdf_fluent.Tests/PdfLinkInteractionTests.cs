@@ -158,17 +158,17 @@ public sealed class PdfLinkInteractionTests
         double height = reader.View.DocumentScroller.Viewport.Height - panel.Padding.Top - panel.Padding.Bottom;
         double expectedZoom = mode switch
         {
-            PdfDestinationView.Fit => Math.Min(width / 750, height / 1250),
-            PdfDestinationView.FitH => width / 750,
-            PdfDestinationView.FitV => height / 1250,
-            _ => Math.Min(width / 500, height / 375),
+            PdfDestinationView.Fit => Math.Min(width / 600, height / 1000),
+            PdfDestinationView.FitH => width / 600,
+            PdfDestinationView.FitV => height / 1000,
+            _ => Math.Min(width / 400, height / 300),
         };
         expectedZoom = Math.Clamp(expectedZoom, DocumentTabViewModel.MinZoom, DocumentTabViewModel.MaxZoom);
         reader.View.NavigateToLinkDestination(destination);
         reader.Window.UpdateLayout();
         Assert.Equal(expectedZoom, reader.Document.Zoom, 4);
         double inPageY = mode switch { PdfDestinationView.FitH => 300, PdfDestinationView.FitR => 200, _ => 0 };
-        Assert.Equal(panel.Padding.Top + panel.ItemTopAt(20, expectedZoom) + inPageY * expectedZoom * 1.25,
+        Assert.Equal(panel.Padding.Top + panel.ItemTopAt(20, expectedZoom) + inPageY * expectedZoom * DocumentTabViewModel.LayoutScale,
             reader.View.DocumentScroller.Offset.Y, 3);
     }
 

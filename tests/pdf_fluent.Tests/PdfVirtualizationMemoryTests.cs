@@ -68,8 +68,10 @@ public sealed class PdfVirtualizationMemoryTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task ZoomingInAfterScrollingKeepsTheBitmapCacheWithinBudget()
+    [AvaloniaTheory]
+    [InlineData(1.5, 1.0)]
+    [InlineData(5.0, 2.0)]
+    public async Task ZoomingInAfterScrollingKeepsTheBitmapCacheWithinBudget(double zoom, double dpi)
     {
         const int pageCount = 60;
         const int renderWidth = 1200;
@@ -82,7 +84,7 @@ public sealed class PdfVirtualizationMemoryTests
         // accounting when a bitmap is replaced - otherwise the budget stops
         // triggering evictions and the live bitmaps keep growing.
         using var service = new FakePdfDocumentService(
-            pageCount, renderWidth, renderHeight, scaleRenderSize: true);
+            pageCount, renderWidth, renderHeight, scaleRenderSize: true, useRequestedPixelSize: dpi > 1);
         using var document = new DocumentTabViewModel("unused.pdf", service);
         await document.LoadAsync();
         service.AllowRenders();
@@ -111,7 +113,8 @@ public sealed class PdfVirtualizationMemoryTests
             Assert.True(LiveBitmapBytes(document) <= cacheLimit, "滚动后位图缓存已超出预算。");
 
             view.EnsureZoomController();
-            view.ZoomController!.ZoomTo(1.5, anchorViewportPoint: null, animate: false);
+            view.ZoomController!.ZoomTo(zoom, anchorViewportPoint: null, animate: false);
+            document.RenderScaling = dpi;
             window.UpdateLayout();
 
             await WaitUntilAsync(
@@ -128,12 +131,25 @@ public sealed class PdfVirtualizationMemoryTests
                 .Select(page =>
                     $"#{page.PageIndex}:{page.Image!.PixelSize.Width}x{page.Image.PixelSize.Height}" +
                     $"{(realized.Contains(page) ? "(realized)" : "(cached)")}"));
+            long realizedBytes = realized.Where(page => page.Image is not null)
+                .Sum(page => (long)page.Image!.PixelSize.Width * page.Image.PixelSize.Height * 4);
             Assert.True(
-                LiveBitmapBytes(document) <= cacheLimit,
+                LiveBitmapBytes(document) <= Math.Max(cacheLimit, realizedBytes),
                 $"放大重新渲染后位图缓存超出预算：{LiveBitmapBytes(document) / 1024.0 / 1024.0:F1} MiB " +
                 $"(realized={realized.Count}/{document.RealizedPageCount}, " +
                 $"cachedPages={document.CachedPageCount}): {dump}");
             Assert.Equal(LiveBitmapBytes(document), document.CachedBitmapBytes);
+            Assert.Equal(document.CachedTiles.Sum(tile => tile.Bytes), document.CachedTileBytes);
+            long pinnedTiles = realized.Sum(page => page.Tiles.Sum(tile => tile.Bytes));
+            Assert.True(document.TotalCachedBitmapBytes <= Math.Max(cacheLimit, realizedBytes + pinnedTiles));
+            if (realizedBytes > cacheLimit)
+                Assert.All(document.Pages.Where(page => page.Image is not null), page => Assert.Contains(page, realized));
+            if (dpi > 1)
+                Assert.All(document.Pages.Where(page => page.Image is not null), page =>
+                {
+                    Assert.InRange(page.Image!.PixelSize.Width, 1, 8192);
+                    Assert.InRange(page.Image.PixelSize.Height, 1, 8192);
+                });
         }
         finally
         {
@@ -143,13 +159,14 @@ public sealed class PdfVirtualizationMemoryTests
 
     private static bool AllRealizedPagesRendered(ItemsControl itemsControl, DocumentTabViewModel document)
     {
-        double required = Math.Min(
-            DocumentTabViewModel.MaxRenderScale,
+        double required = Math.Min(DocumentTabViewModel.MaxRenderScale,
             DocumentTabViewModel.LayoutScale * document.Zoom * document.RenderScaling);
-        return AllRealizedPagesResolved(itemsControl) &&
+        return AllRealizedPagesResolved(itemsControl) && document.PendingRenderCount == 0 &&
                itemsControl.GetRealizedContainers()
                    .Select(container => container.DataContext as PdfPageViewModel)
-                   .All(page => page is null || page.RenderedScale >= required - 0.005);
+                   .All(page => page is null || page.IsTiled || page.RenderedScale >=
+                       Math.Min(required, DocumentTabViewModel.MaxBitmapEdgePixels /
+                           Math.Max(page.PointWidth, page.PointHeight)) - 0.005);
     }
 
     private static bool AllRealizedPagesResolved(ItemsControl itemsControl) =>

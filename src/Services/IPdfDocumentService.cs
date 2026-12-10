@@ -29,6 +29,10 @@ public interface IPdfDocumentService
         CancellationToken cancellationToken = default,
         Avalonia.PixelSize? targetPixelSize = null);
 
+    /// <summary>Renders only a region of a virtual full-page pixel grid, directly into a region-sized bitmap.</summary>
+    WriteableBitmap RenderPageRegionToWriteableBitmap(string filePath, int pageNumber,
+        Avalonia.PixelSize pagePixelSize, Avalonia.PixelRect region, CancellationToken cancellationToken = default);
+
     List<PdfHighlight> LoadHighlights(string filePath, int pageNumber);
 
     void SaveHighlightsToTemp(

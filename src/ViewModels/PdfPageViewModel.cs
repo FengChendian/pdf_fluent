@@ -59,6 +59,20 @@ public sealed partial class PdfPageViewModel : ViewModelBase
     /// </summary>
     public double RenderedScale { get; private set; } = double.NaN;
 
+    internal bool IsTiled { get; private set; }
+    internal Avalonia.PixelSize TilePagePixels { get; private set; }
+    internal IReadOnlyList<PdfPageTile> Tiles { get; private set; } = [];
+
+    internal void SetTiles(bool tiled, Avalonia.PixelSize pixels, IReadOnlyList<PdfPageTile> tiles)
+    {
+        if (IsTiled == tiled && TilePagePixels == pixels && Tiles.SequenceEqual(tiles)) return;
+        IsTiled = tiled;
+        TilePagePixels = pixels;
+        Tiles = tiles;
+        OnPropertyChanged(nameof(Tiles));
+        OnPropertyChanged(nameof(IsPlaceholderVisible));
+    }
+
     public PdfTextPage? Text
     {
         get => _text;
@@ -108,7 +122,7 @@ public sealed partial class PdfPageViewModel : ViewModelBase
     /// display yet; re-rendering an already visible page keeps the previous
     /// bitmap on screen instead of flashing a spinner.
     /// </summary>
-    public bool IsPlaceholderVisible => IsLoading && _image is null;
+    public bool IsPlaceholderVisible => IsLoading && _image is null && Tiles.Count == 0;
 
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
 

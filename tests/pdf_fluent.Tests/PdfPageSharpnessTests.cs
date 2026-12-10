@@ -42,7 +42,7 @@ public sealed class PdfPageSharpnessTests
             Named<ItemsControl>(view, "PageItems").ScrollIntoView(10);
             window.UpdateLayout();
             PdfPageViewModel page = document.Pages[10];
-            await WaitUntilAsync(() => page.Image is not null && Math.Abs(page.RenderedScale - 1.25 * zoom * dpi) < 1e-6);
+            await WaitUntilAsync(() => page.Image is not null && Math.Abs(page.RenderedScale - zoom * dpi) < 1e-6);
             window.UpdateLayout();
             PdfPageImage image = PageImage(view, page);
             double initialOffset = view.DocumentScroller.Offset.Y;
@@ -87,7 +87,7 @@ public sealed class PdfPageSharpnessTests
             Assert.True(document.IsZoomAnimating);
             Assert.Equal(BitmapInterpolationMode.LowQuality, image.InterpolationMode);
             zoom.FinishAnimation();
-            await WaitUntilAsync(() => Math.Abs(page.RenderedScale - 1.5625) < 1e-6);
+            await WaitUntilAsync(() => Math.Abs(page.RenderedScale - 1.25) < 1e-6);
             Assert.Equal(BitmapInterpolationMode.None, image.InterpolationMode);
             var sharper = page.Image;
             int renders = service.RenderCallCount;
@@ -121,13 +121,14 @@ public sealed class PdfPageSharpnessTests
         await WaitUntilAsync(() => page.Image is not null);
         document.Zoom = 1.001;
         document.ResumeRendering();
-        await WaitUntilAsync(() => page.Image!.PixelSize.Width == 751);
-        Assert.Equal(1001, page.Image!.PixelSize.Height);
+        await WaitUntilAsync(() => page.Image!.PixelSize.Width == 601);
+        Assert.Equal(801, page.Image!.PixelSize.Height);
     }
 
     [AvaloniaTheory]
     [InlineData(1.25, 1.17)]
     [InlineData(1.5, 1.11)]
+    [InlineData(2.0, 5.0)]
     public async Task PixelAlignedOverlayAndPointerSelectionUseTheSameCoordinates(double dpi, double zoom)
     {
         using var service = new FakePdfDocumentService(1);
@@ -171,7 +172,7 @@ public sealed class PdfPageSharpnessTests
         // The locator scope is omitted from Avalonia's public reference API.
         using var scope = (IDisposable)typeof(AvaloniaLocator).GetMethod("EnterScope")!.Invoke(null, null)!;
         SkiaPlatform.Initialize();
-        var page = new PdfPageViewModel(0, 25.4, 32.4, 1);
+        var page = new PdfPageViewModel(0, 31.75, 40.5, 1);
         var bitmap = new WriteableBitmap(new PixelSize(32, 41), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         try
         {
@@ -188,7 +189,7 @@ public sealed class PdfPageSharpnessTests
                 }
                 Marshal.Copy(pixels, 0, frame.Address, pixels.Length);
             }
-            page.SetImage(bitmap, 1.25);
+            page.SetImage(bitmap, 1.0);
             // The layout remains fractional and the bitmap's aspect ratio is
             // slightly different after rounding each edge to whole pixels.
             var control = new PdfPageImage { Page = page, Width = page.PageWidth, Height = page.PageHeight, UseLayoutRounding = false };
