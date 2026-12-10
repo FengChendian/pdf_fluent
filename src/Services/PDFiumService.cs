@@ -604,11 +604,15 @@ namespace pdf_fluent.Services
                             looseBounds = new PdfRect(loose.Left, loose.Top, loose.Right, loose.Bottom);
                     }
 
+                    double originX = 0, originY = 0;
+                    double? baselineY = fpdf_text.FPDFTextGetCharOrigin(
+                        textPage, index, ref originX, ref originY) != 0 ? originY : null;
                     characters[index] = new PdfTextCharacter(
                         index,
                         fpdf_text.FPDFTextGetUnicode(textPage, index),
                         bounds,
-                        looseBounds);
+                        looseBounds,
+                        BaselineY: baselineY);
                 }
                 cropBox = entry.CropBox;
             }

@@ -62,8 +62,8 @@ public sealed class PdfTextFeatureTests
 
         Assert.Equal(2, document.Highlights.Count);
         Assert.All(document.Highlights, highlight => Assert.Single(highlight.Rects));
-        Assert.Equal(new PdfRect(20, 750, 60, 738), document.Highlights[0].Rects[0]);
-        Assert.Equal(new PdfRect(20, 750, 50, 738), document.Highlights[1].Rects[0]);
+        Assert.Equal(new PdfRect(20, 751, 60, 737), document.Highlights[0].Rects[0]);
+        Assert.Equal(new PdfRect(20, 751, 50, 737), document.Highlights[1].Rects[0]);
         Assert.Null(document.HighlightErrorMessage);
         document.HighlightCornerRadius = 5;
         Assert.Equal(5, document.HighlightCornerRadius);
@@ -261,6 +261,70 @@ public sealed class PdfTextFeatureTests
 
             PdfTextHit right = Assert.NotNull(page.HitTest(gutterMidline + 10, lineY, nearestOnLine: true));
             Assert.True(page.Characters[right.CharacterIndex].Bounds.CenterX > 300);
+        }
+        finally
+        {
+            if (File.Exists(filePath)) File.Delete(filePath);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task PdfiumSelectionAndSavedHighlightsKeepTheSameHeightForEveryLetter()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "pdf_fluent_tests");
+        Directory.CreateDirectory(directory);
+        string filePath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            const string letters = "abglkp";
+            const string stream = "BT /F1 18 Tf 1 0 0 1 20 100 Tm (abglkp) Tj ET\n";
+            WritePdf(filePath,
+            [
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] " +
+                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                $"<< /Length {stream.Length} >>\nstream\n{stream}endstream",
+            ]);
+
+            PdfRect expected;
+            using (var service = new PDFiumService())
+            using (var document = new DocumentTabViewModel(filePath, service))
+            {
+                await document.LoadAsync();
+                PdfTextPage page = await document.GetTextPageAsync(0);
+                Assert.StartsWith(letters, page.Text);
+                Assert.True(page.Characters.Take(letters.Length).Select(character => character.Bounds.Height).Distinct().Count() > 1);
+                expected = new PdfRect(
+                    page.Characters[0].Bounds.L,
+                    page.Characters.Take(letters.Length).Max(character => character.LooseBounds.T),
+                    page.Characters[letters.Length - 1].Bounds.R,
+                    page.Characters.Take(letters.Length).Min(character => character.LooseBounds.B));
+
+                for (int count = 1; count <= letters.Length; count++)
+                {
+                    var range = new PdfTextRange(new PdfTextPosition(0, 0), new PdfTextPosition(0, count));
+                    document.SetSelection(range);
+                    PdfRect selection = Assert.Single(document.GetSelectionRects(0));
+                    Assert.Equal(expected.T, selection.T);
+                    Assert.Equal(expected.B, selection.B);
+                    await document.AddHighlightAsync(range);
+                    Assert.Equal(selection, Assert.Single(document.Highlights[^1].Rects));
+                }
+
+                Assert.True(await document.SaveHighlightsAsync());
+            }
+
+            using var reader = new PDFiumService();
+            List<PdfHighlight> saved = reader.LoadHighlights(filePath);
+            Assert.Equal(letters.Length, saved.Count);
+            Assert.All(saved, highlight =>
+            {
+                PdfRect rect = Assert.Single(highlight.Rects);
+                Assert.Equal(expected.T, rect.T, 3);
+                Assert.Equal(expected.B, rect.B, 3);
+            });
         }
         finally
         {

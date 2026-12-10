@@ -28,13 +28,15 @@ public partial class PDFiumService
         var page = fpdfview.FPDF_LoadPage(document, pageIndex)
             ?? throw new InvalidOperationException($"无法加载 PDF 第 {pageIndex + 1} 页。");
         FpdfTextpageT? text = null;
+        TextExtractionCopy? extractionCopy = null;
         try
         {
-            text = fpdf_text.FPDFTextLoadPage(page)
+            extractionCopy = CreateTextExtractionCopyIfNeeded(document, page, pageIndex, cancellation);
+            text = fpdf_text.FPDFTextLoadPage(extractionCopy?.Page ?? page)
                 ?? throw new InvalidOperationException("无法加载 PDF 文本。");
             var result = new NativeTextPage(document, page, text,
                 GetVisiblePageBox(document, pageIndex, page), fpdf_edit.FPDFPageGetRotation(page),
-                new LinkedListNode<(string, int)>(key));
+                new LinkedListNode<(string, int)>(key), extractionCopy);
             cancellation.ThrowIfCancellationRequested();
             while (_nativePages.Count >= MaxNativeTextPages)
                 ReleaseNativeTextPage(_nativePageLru.First!.Value);
@@ -46,6 +48,7 @@ public partial class PDFiumService
         catch
         {
             if (text is not null) fpdf_text.FPDFTextClosePage(text);
+            extractionCopy?.Dispose();
             fpdfview.FPDF_ClosePage(page);
             throw;
         }
@@ -56,6 +59,7 @@ public partial class PDFiumService
         if (!_nativePages.Remove(key, out NativeTextPage? entry)) return;
         _nativePageLru.Remove(entry.Node);
         fpdf_text.FPDFTextClosePage(entry.Text);
+        entry.ExtractionCopy?.Dispose();
         fpdfview.FPDF_ClosePage(entry.Page);
     }
 
@@ -76,7 +80,7 @@ public partial class PDFiumService
     }
 
     private sealed class NativeTextPage(FpdfDocumentT document, FpdfPageT page, FpdfTextpageT text,
-        PdfRect cropBox, int rotation, LinkedListNode<(string File, int Index)> node)
+        PdfRect cropBox, int rotation, LinkedListNode<(string File, int Index)> node, TextExtractionCopy? extractionCopy)
     {
         public FpdfDocumentT Document { get; } = document;
         public FpdfPageT Page { get; } = page;
@@ -85,5 +89,6 @@ public partial class PDFiumService
         public int Rotation { get; } = rotation;
         public LinkedListNode<(string File, int Index)> Node { get; } = node;
         public PdfLinkPage? Links { get; set; }
+        public TextExtractionCopy? ExtractionCopy { get; } = extractionCopy;
     }
 }

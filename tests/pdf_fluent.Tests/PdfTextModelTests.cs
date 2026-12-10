@@ -200,8 +200,8 @@ public sealed class PdfTextModelTests
 
         IReadOnlyList<PdfRect> rects = page.GetMergedRects(0, 4);
         Assert.Equal(2, rects.Count);
-        Assert.Equal(new PdfRect(5, 110, 35, 100), rects[0]);
-        Assert.Equal(new PdfRect(5, 90, 10, 80), rects[1]);
+        Assert.Equal(new PdfRect(5, 111, 35, 99), rects[0]);
+        Assert.Equal(new PdfRect(5, 91, 10, 79), rects[1]);
     }
 
     [Fact]
@@ -215,8 +215,8 @@ public sealed class PdfTextModelTests
 
         IReadOnlyList<PdfRect> rects = page.GetMergedRects(0, 2);
         Assert.Equal(2, rects.Count);
-        Assert.Equal(new PdfRect(100, 110, 110, 100), rects[0]);
-        Assert.Equal(new PdfRect(0, 110, 10, 100), rects[1]);
+        Assert.Equal(new PdfRect(100, 111, 110, 99), rects[0]);
+        Assert.Equal(new PdfRect(0, 111, 10, 99), rects[1]);
     }
 
     [Fact]
@@ -234,7 +234,86 @@ public sealed class PdfTextModelTests
         ]);
 
         PdfRect rect = Assert.Single(page.GetMergedRects(0, 3));
-        Assert.Equal(new PdfRect(0, 110, 30, 100), rect);
+        Assert.Equal(new PdfRect(0, 111, 30, 99), rect);
+    }
+
+    [Fact]
+    public void SelectionHeightUsesTheWholeLineEvenBeforeTallerCharactersAreSelected()
+    {
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            new PdfTextCharacter(0, 'a', new PdfRect(10, 107, 18, 100), new PdfRect(9, 111, 19, 98), BaselineY: 100),
+            new PdfTextCharacter(1, 'b', new PdfRect(20, 110, 28, 100), new PdfRect(19, 112, 29, 98), BaselineY: 100),
+            new PdfTextCharacter(2, 'g', new PdfRect(30, 107, 38, 97), new PdfRect(29, 111, 39, 96), BaselineY: 100),
+            new PdfTextCharacter(3, 'L', new PdfRect(40, 114, 48, 100), new PdfRect(39, 115, 49, 97), BaselineY: 100),
+        ]);
+
+        for (int start = 0; start < page.CharacterCount; start++)
+        for (int count = 1; count <= page.CharacterCount - start; count++)
+        {
+            PdfRect rect = Assert.Single(page.GetMergedRects(start, count));
+            Assert.Equal(115, rect.T);
+            Assert.Equal(96, rect.B);
+            Assert.Equal(page.Characters[start].Bounds.L, rect.L);
+            Assert.Equal(page.Characters[start + count - 1].Bounds.R, rect.R);
+        }
+    }
+
+    [Fact]
+    public void SelectionHeightIsLocalToEachLineAndColumnAndClippedToThePage()
+    {
+        var page = new PdfTextPage(0, new PdfRect(5, 112, 190, 90),
+        [
+            Character(0, 'a', 0, 110),
+            new PdfTextCharacter(1, 'B', new PdfRect(10, 114, 20, 99), new PdfRect(10, 115, 20, 98)),
+            new PdfTextCharacter(2, 'R', new PdfRect(150, 120, 160, 95), new PdfRect(150, 121, 160, 94)),
+            new PdfTextCharacter(3, 'g', new PdfRect(10, 95, 20, 89), new PdfRect(10, 96, 20, 88)),
+        ]);
+
+        Assert.Equal(new PdfRect(5, 112, 10, 98), Assert.Single(page.GetMergedRects(0, 1)));
+        Assert.Equal(new PdfRect(150, 112, 160, 94), Assert.Single(page.GetMergedRects(2, 1)));
+        Assert.Equal(new PdfRect(10, 96, 20, 90), Assert.Single(page.GetMergedRects(3, 1)));
+        Assert.Equal(3, page.GetMergedRects(0, 4).Count);
+    }
+
+    [Fact]
+    public void OverlappingLooseBoxesCannotChainSeveralRowsIntoOneSelectionBlock()
+    {
+        var characters = new List<PdfTextCharacter>();
+        for (int row = 0; row < 6; row++)
+        for (int column = 0; column < 6; column++)
+        {
+            double x = 10 + column * 10;
+            double y = 110 - row * 12;
+            characters.Add(new PdfTextCharacter(characters.Count, 'a',
+                new PdfRect(x, y, x + 8, y - 10),
+                new PdfRect(x, y + 4, x + 8, y - 16)));
+        }
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0), characters);
+
+        foreach (PdfTextCharacter character in characters)
+        {
+            Assert.Equal(character.LooseBounds, Assert.Single(page.GetMergedRects(character.Index, 1)));
+            Assert.Equal(character.Index, Assert.NotNull(page.HitTest(
+                character.Bounds.CenterX, character.Bounds.CenterY)).CharacterIndex);
+        }
+        Assert.Equal(6, page.GetMergedRects(0, characters.Count).Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NeighbouringLoosePaddingCannotStealAHitOnTheGlyph(bool dragging)
+    {
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            new PdfTextCharacter(0, 'a', new PdfRect(10, 110, 20, 100), new PdfRect(8, 112, 26, 98)),
+            new PdfTextCharacter(1, 'i', new PdfRect(21, 110, 23, 100), new PdfRect(21, 112, 27, 98)),
+        ]);
+
+        PdfTextHit hit = Assert.NotNull(page.HitTest(22, 105, nearestOnLine: dragging));
+        Assert.Equal(1, hit.CharacterIndex);
+        Assert.True(hit.IsOnText);
     }
 
     [Fact]

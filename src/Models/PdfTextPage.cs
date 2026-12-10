@@ -12,6 +12,7 @@ public sealed class PdfTextPage
 
     private readonly int[] _textOffsets;
     private readonly TextLine[] _lines;
+    private readonly (double Top, double Bottom, int Line)[] _selectionVerticalBounds;
     private readonly double _minColumnGapWidth;
     private readonly double _minColumnBandWidth;
 
@@ -44,6 +45,7 @@ public sealed class PdfTextPage
         _minColumnGapWidth = Math.Max(3, medianGlyphHeight * 0.5);
         _minColumnBandWidth = Math.Max(6, medianGlyphHeight * 0.8);
         _lines = BuildLines();
+        _selectionVerticalBounds = BuildSelectionVerticalBounds();
     }
 
     public int PageIndex { get; }
@@ -90,7 +92,7 @@ public sealed class PdfTextPage
         {
             return FindHit(
                 x, y, nearestOnLine: false, xTolerance, yTolerance,
-                columnBands: null, scanAllCharacters: false,
+                columnBands: null,
                 skipWhitespace: false, requireOnText: true);
         }
 
@@ -110,7 +112,7 @@ public sealed class PdfTextPage
         {
             return FindHit(
                 x, y, nearestOnLine: true, xTolerance, yTolerance,
-                columnBands: null, scanAllCharacters: false,
+                columnBands: null,
                 skipWhitespace: false, requireOnText: false);
         }
 
@@ -119,7 +121,7 @@ public sealed class PdfTextPage
         // against the gutter boundary.
         PdfTextHit? onText = FindHit(
             x, y, nearestOnLine: true, xTolerance, yTolerance,
-            columnBands: null, scanAllCharacters: true,
+            columnBands: null,
             skipWhitespace: false, requireOnText: true);
         if (onText is not null) return onText;
 
@@ -135,7 +137,7 @@ public sealed class PdfTextPage
 
         return FindHit(
             x, y, nearestOnLine: true, xTolerance, yTolerance,
-            columnBands, scanAllCharacters: true,
+            columnBands,
             skipWhitespace: pointerIsInGutter, requireOnText: false);
     }
 
@@ -146,51 +148,28 @@ public sealed class PdfTextPage
         double xTolerance,
         double yTolerance,
         ColumnBand[]? columnBands,
-        bool scanAllCharacters,
         bool skipWhitespace,
         bool requireOnText)
     {
-        int closestLine = FindClosestLine(y);
         int bestCharacter = -1;
         bool bestIsOnText = false;
+        bool bestIsOnInk = false;
         double bestDistance = double.PositiveInfinity;
-        int first = Math.Max(0, closestLine - 2);
-        int last = Math.Min(_lines.Length - 1, closestLine + 2);
-        for (int lineIndex = first; lineIndex <= last; lineIndex++)
+        foreach (TextLine line in _lines)
         {
-            TextLine line = _lines[lineIndex];
             if (y < line.Bounds.B - yTolerance || y > line.Bounds.T + yTolerance) continue;
 
-            if (scanAllCharacters)
+            // Several characters can share an x position (kerning, overlapping
+            // text objects). A fixed +/-2 window can silently miss the glyph.
+            foreach (PdfTextCharacter character in line.Characters)
             {
-                // A gutter can be much wider than the characters adjacent to
-                // the caret (a short last line, for example), so inspect the
-                // whole line instead of only the nearest few characters.
-                foreach (PdfTextCharacter character in line.Characters)
+                if (skipWhitespace && IsLayoutWhitespace(character.Unicode)) continue;
+                if (columnBands is not null &&
+                    IsExcludedByColumnBands(character, x, columnBands))
                 {
-                    // While the pointer is inside the gutter, invisible space
-                    // characters must not become the caret target: a leading
-                    // space in the right column can overlap the gutter and
-                    // would otherwise win before the pointer reaches the
-                    // visible right-column glyph.
-                    if (skipWhitespace && IsLayoutWhitespace(character.Unicode)) continue;
-                    if (columnBands is not null &&
-                        IsExcludedByColumnBands(character, x, columnBands))
-                    {
-                        continue;
-                    }
-                    Consider(character);
+                    continue;
                 }
-            }
-            else
-            {
-                int closestCharacter = line.FindClosestCharacter(x);
-                for (int i = Math.Max(0, closestCharacter - 2);
-                     i <= Math.Min(line.Characters.Length - 1, closestCharacter + 2);
-                     i++)
-                {
-                    Consider(line.Characters[i]);
-                }
+                Consider(character);
             }
         }
 
@@ -202,16 +181,27 @@ public sealed class PdfTextPage
         void Consider(PdfTextCharacter character)
         {
             PdfRect bounds = character.LooseBounds;
-            bool isOnText = bounds.Contains(x, y, xTolerance, nearestOnLine ? yTolerance : 0);
+            bool isOnInk = IsVisibleGlyph(character, CropBox) &&
+                           InkBounds(character).Contains(x, y);
+            bool isOnText = isOnInk || bounds.Contains(x, y, xTolerance, nearestOnLine ? yTolerance : 0);
             if (requireOnText && !isOnText) return;
 
-            double dx = Math.Max(Math.Max(bounds.L - x, x - bounds.R), 0);
-            double dy = Math.Max(Math.Max(bounds.B - y, y - bounds.T), 0);
+            PdfRect distanceBounds = isOnInk ? InkBounds(character) : bounds;
+            double dx = Math.Max(Math.Max(distanceBounds.L - x, x - distanceBounds.R), 0);
+            double dy = Math.Max(Math.Max(distanceBounds.B - y, y - distanceBounds.T), 0);
             double distance = dx * dx + dy * dy;
-            if (distance >= bestDistance) return;
+            // PDFium's positional hit test checks the tight glyph first.
+            // Loose padding from a neighbour must not steal that glyph's hit.
+            if (bestCharacter >= 0)
+            {
+                if (bestIsOnInk && !isOnInk) return;
+                if (bestIsOnInk == isOnInk &&
+                    (distance > bestDistance || distance == bestDistance && character.Index >= bestCharacter)) return;
+            }
             bestDistance = distance;
             bestCharacter = character.Index;
             bestIsOnText = isOnText;
+            bestIsOnInk = isOnInk;
         }
     }
 
@@ -319,42 +309,46 @@ public sealed class PdfTextPage
         if (count <= 0 || CharacterCount == 0) return [];
         int start = Math.Clamp(startIndex, 0, CharacterCount);
         int end = Math.Clamp(startIndex + count, start, CharacterCount);
-        var rects = new List<PdfRect>();
+        var rects = new List<(PdfRect Bounds, int Line)>();
         PdfRect? current = null;
+        int currentLine = -1;
 
         for (int index = start; index < end; index++)
         {
             PdfTextCharacter character = Characters[index];
             if (!IsVisible(character)) continue;
-            PdfRect bounds = ClipToCrop(character.Bounds);
+            (double top, double bottom, int line) = _selectionVerticalBounds[index];
+            PdfRect bounds = ClipToCrop(new PdfRect(
+                character.Bounds.L, top, character.Bounds.R, bottom));
             if (bounds is not { Width: > 0, Height: > 0 }) continue;
 
             if (current is null)
             {
                 current = bounds;
+                currentLine = line;
                 continue;
             }
 
             PdfRect previous = current.Value;
-            double verticalOverlap = Math.Min(previous.T, bounds.T) - Math.Max(previous.B, bounds.B);
-            bool sameLine = verticalOverlap >= Math.Min(previous.Height, bounds.Height) * 0.35 &&
+            bool sameLine = line == currentLine &&
                             bounds.L >= previous.R - Math.Max(1, previous.Height * 0.25);
             if (sameLine)
                 current = previous.Union(bounds);
             else
             {
-                rects.Add(previous);
+                rects.Add((previous, currentLine));
                 current = bounds;
+                currentLine = line;
             }
         }
 
-        if (current is not null) rects.Add(current.Value);
+        if (current is not null) rects.Add((current.Value, currentLine));
         return MergeOverlappingRects(rects);
     }
 
-    private static IReadOnlyList<PdfRect> MergeOverlappingRects(IReadOnlyList<PdfRect> rects)
+    private static IReadOnlyList<PdfRect> MergeOverlappingRects(IReadOnlyList<(PdfRect Bounds, int Line)> rects)
     {
-        var merged = new List<PdfRect>(rects);
+        var merged = new List<(PdfRect Bounds, int Line)>(rects);
         bool changed;
         do
         {
@@ -363,14 +357,13 @@ public sealed class PdfTextPage
             {
                 for (int second = first + 1; second < merged.Count; second++)
                 {
-                    PdfRect left = merged[first];
-                    PdfRect right = merged[second];
-                    double verticalOverlap = Math.Min(left.T, right.T) - Math.Max(left.B, right.B);
-                    bool sameVisualLine = verticalOverlap >= Math.Min(left.Height, right.Height) * 0.35;
+                    if (merged[first].Line != merged[second].Line) continue;
+                    PdfRect left = merged[first].Bounds;
+                    PdfRect right = merged[second].Bounds;
                     bool horizontalOverlap = right.L <= left.R + 0.5 && left.L <= right.R + 0.5;
-                    if (!sameVisualLine || !horizontalOverlap) continue;
+                    if (!horizontalOverlap) continue;
 
-                    merged[first] = left.Union(right);
+                    merged[first] = (left.Union(right), merged[first].Line);
                     merged.RemoveAt(second);
                     changed = true;
                     break;
@@ -378,7 +371,7 @@ public sealed class PdfTextPage
             }
         } while (changed);
 
-        return merged;
+        return merged.Select(item => item.Bounds).ToArray();
     }
 
     public (int Start, int Count) GetWordRange(int characterIndex)
@@ -407,7 +400,7 @@ public sealed class PdfTextPage
         PdfTextCharacter[] visible = Characters
             .Where(character => character.LooseBounds is { Width: > 0, Height: > 0 } &&
                                 character.LooseBounds.Intersects(CropBox))
-            .OrderByDescending(character => character.LooseBounds.CenterY)
+            .OrderByDescending(character => character.BaselineY ?? character.LooseBounds.CenterY)
             .ThenBy(character => character.LooseBounds.CenterX)
             .ToArray();
         var lines = new List<TextLine>();
@@ -419,11 +412,13 @@ public sealed class PdfTextPage
             PdfRect bounds = character.LooseBounds;
             if (current is not null)
             {
-                double overlap = Math.Min(currentBounds.T, bounds.T) - Math.Max(currentBounds.B, bounds.B);
-                if (overlap >= Math.Min(currentBounds.Height, bounds.Height) * 0.35)
+                // Compare with a fixed character, never the growing union.
+                // The latter allows overlapping loose boxes to chain through
+                // an entire paragraph and turns hit-test groups into blocks.
+                if (SharesTextLine(current[0], character))
                 {
                     current.Add(character);
-                    currentBounds = currentBounds.Union(bounds);
+                    currentBounds = currentBounds.Union(bounds).Union(InkBounds(character));
                     continue;
                 }
             }
@@ -431,12 +426,71 @@ public sealed class PdfTextPage
             if (current is not null)
                 lines.Add(new TextLine(current, currentBounds, CropBox, _minColumnGapWidth));
             current = [character];
-            currentBounds = bounds;
+            currentBounds = bounds.Union(InkBounds(character));
         }
 
         if (current is not null)
             lines.Add(new TextLine(current, currentBounds, CropBox, _minColumnGapWidth));
         return lines.OrderByDescending(line => line.Bounds.CenterY).ToArray();
+    }
+
+    private static bool SharesTextLine(PdfTextCharacter first, PdfTextCharacter second)
+    {
+        double minHeight = Math.Min(first.LooseBounds.Height, second.LooseBounds.Height);
+        if (first.BaselineY is { } firstBaseline && second.BaselineY is { } secondBaseline)
+            return Math.Abs(firstBaseline - secondBaseline) <= Math.Max(0.25, minHeight * 0.05);
+
+        // Fallback for callers without native origins. Chromium requires 80%
+        // vertical overlap before merging adjacent horizontal text runs.
+        PdfRect left = first.LooseBounds;
+        PdfRect right = second.LooseBounds;
+        double overlap = Math.Min(left.T, right.T) - Math.Max(left.B, right.B);
+        double unionHeight = Math.Max(left.T, right.T) - Math.Min(left.B, right.B);
+        return overlap >= minHeight || overlap >= unionHeight * 0.8;
+    }
+
+    private (double Top, double Bottom, int Line)[] BuildSelectionVerticalBounds()
+    {
+        // Chromium's PDFiumRange::GetRects uses loose boxes within text runs.
+        // Normalize only after separating baselines, against the visual line,
+        // including unselected characters, so dragging over ascenders,
+        // descenders or a different font cannot change the selection height.
+        // Keep the tight horizontal edges so selection still ends at the glyph.
+        var result = new (double Top, double Bottom, int Line)[CharacterCount];
+        foreach (PdfTextCharacter character in Characters)
+            result[character.Index] = (character.Bounds.T, character.Bounds.B, -character.Index - 1);
+
+        int selectionLine = 0;
+        foreach (TextLine line in _lines)
+        {
+            int start = 0;
+            PdfRect bounds = line.Characters[0].LooseBounds.Union(InkBounds(line.Characters[0]));
+            for (int index = 1; index <= line.Characters.Length; index++)
+            {
+                if (index < line.Characters.Length)
+                {
+                    PdfRect previous = line.Characters[index - 1].LooseBounds;
+                    PdfRect next = line.Characters[index].LooseBounds;
+                    // Hit-test lines may span columns. Do not let a large font
+                    // in a separate column inflate this column's line height.
+                    if (next.L - previous.R <= Math.Max(previous.Height, next.Height) * 2)
+                    {
+                        bounds = bounds.Union(next).Union(InkBounds(line.Characters[index]));
+                        continue;
+                    }
+                }
+
+                for (int member = start; member < index; member++)
+                    result[line.Characters[member].Index] = (bounds.T, bounds.B, selectionLine);
+                selectionLine++;
+                if (index < line.Characters.Length)
+                {
+                    start = index;
+                    bounds = line.Characters[index].LooseBounds.Union(InkBounds(line.Characters[index]));
+                }
+            }
+        }
+        return result;
     }
 
     private static double MeasureMedianGlyphHeight(
@@ -535,19 +589,6 @@ public sealed class PdfTextPage
         public PdfTextCharacter[] Characters { get; }
         public PdfRect Bounds { get; }
         public ColumnGap[] ColumnGaps { get; }
-
-        public int FindClosestCharacter(double x)
-        {
-            int low = 0;
-            int high = Characters.Length - 1;
-            while (low <= high)
-            {
-                int middle = low + (high - low) / 2;
-                if (Characters[middle].LooseBounds.CenterX < x) low = middle + 1;
-                else high = middle - 1;
-            }
-            return Math.Clamp(low, 0, Characters.Length - 1);
-        }
 
         private static ColumnGap[] BuildColumnGaps(
             PdfTextCharacter[] visibleGlyphs,

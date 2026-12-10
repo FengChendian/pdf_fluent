@@ -16,6 +16,58 @@ namespace pdf_fluent.Tests;
 public sealed class PdfTextInteractionTests
 {
     [AvaloniaFact]
+    public async Task TitlePageSubtitleCanBeDraggedAndHighlightedAt175PercentZoom()
+    {
+        using var service = new Services.PDFiumService();
+        using var document = new DocumentTabViewModel(SamplePdfPath(), service);
+        await document.LoadAsync();
+        document.Zoom = 1.75;
+        var view = new PdfDocumentView { DataContext = document };
+        var window = new Window { Width = 1800, Height = 1400, Content = view };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Button next = Named<Button>(view, "NextPageButton");
+            for (int index = 0; index < 3; index++)
+            {
+                Click(window, next);
+                window.UpdateLayout();
+            }
+            await WaitUntilAsync(() => document.Pages[3].Text is not null);
+            window.UpdateLayout();
+            Models.PdfTextPage text = document.Pages[3].Text!;
+            Border surface = PageSurface(view, 3);
+            foreach (string prefix in new[] { "AN INTRODUCTION", "GENERAL", "GPU PROGRAMMING" })
+            {
+                int offset = text.Text.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+                Assert.True(offset >= 0, $"缺少可见副标题：{prefix}");
+                int start = text.CharacterIndexFromTextOffset(offset);
+                Models.PdfTextCharacter first = text.Characters[start];
+                Models.PdfTextCharacter third = text.Characters[start + 2];
+                Point from = PagePoint(surface, first.LooseBounds.L + first.LooseBounds.Width * 0.1,
+                    first.Bounds.CenterY, window);
+                Point to = PagePoint(surface, third.LooseBounds.R - third.LooseBounds.Width * 0.1,
+                    third.Bounds.CenterY, window);
+                window.MouseMove(from);
+                Assert.True(view.IsTextCursor);
+                window.MouseDown(from, MouseButton.Left);
+                window.MouseMove(to);
+                window.MouseUp(to, MouseButton.Left);
+
+                Assert.Equal(start, document.Selection!.Value.Start.CharacterIndex);
+                Assert.Equal(start + 3, document.Selection.Value.End.CharacterIndex);
+                Assert.Equal(text.GetText(start, 3), await document.GetSelectedTextAsync());
+                Models.PdfRect selection = Assert.Single(document.GetSelectionRects(3));
+                await document.AddHighlightAsync(document.Selection.Value);
+                Assert.Equal(selection, Assert.Single(document.Highlights[^1].Rects));
+            }
+            Assert.Equal(3, document.Highlights.Count);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task TextAreaUsesIBeamAndMouseSelectionCopiesExactRange()
     {
         using var service = new FakePdfDocumentService(1);
@@ -282,7 +334,7 @@ public sealed class PdfTextInteractionTests
             window.MouseUp(word, MouseButton.Left);
             await WaitUntilAsync(() => document.Highlights.Count == 1);
 
-            Assert.Equal(new Models.PdfRect(20, 750, 50, 738), document.Highlights[0].Rects[0]);
+            Assert.Equal(new Models.PdfRect(20, 751, 50, 737), document.Highlights[0].Rects[0]);
             Vector before = view.DocumentScroller.Offset;
             window.MouseWheel(new Point(500, 500), new Vector(0, -3), RawInputModifiers.None);
             window.UpdateLayout();

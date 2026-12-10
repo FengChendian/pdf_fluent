@@ -36,7 +36,7 @@ public sealed class PdfHighlightEditingTests
         Rect after = overlay.GetLayoutBounds(highlight);
 
         double scale = DocumentTabViewModel.LayoutScale * 1.75;
-        Assert.Equal(new Rect(20 * scale, 50 * scale, 10 * scale, 12 * scale), during);
+        Assert.Equal(new Rect(20 * scale, 49 * scale, 10 * scale, 14 * scale), during);
         Assert.Equal(during, after);
 
         document.SetSelection(new PdfTextRange(
