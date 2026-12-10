@@ -334,7 +334,11 @@ public sealed class PdfTextInteractionTests
             window.MouseUp(word, MouseButton.Left);
             await WaitUntilAsync(() => document.Highlights.Count == 1);
 
-            Assert.Equal(new Models.PdfRect(20, 751, 50, 737), document.Highlights[0].Rects[0]);
+            Models.PdfRect rect = document.Highlights[0].Rects[0];
+            Assert.Equal(20, rect.L);
+            Assert.Equal(750.6, rect.T, 8);
+            Assert.Equal(50, rect.R);
+            Assert.Equal(737.4, rect.B, 8);
             Vector before = view.DocumentScroller.Offset;
             window.MouseWheel(new Point(500, 500), new Vector(0, -3), RawInputModifiers.None);
             window.UpdateLayout();

@@ -451,20 +451,19 @@ public sealed class PdfTextPage
 
     private (double Top, double Bottom, int Line)[] BuildSelectionVerticalBounds()
     {
-        // Chromium's PDFiumRange::GetRects uses loose boxes within text runs.
-        // Normalize only after separating baselines, against the visual line,
-        // including unselected characters, so dragging over ascenders,
-        // descenders or a different font cannot change the selection height.
-        // Keep the tight horizontal edges so selection still ends at the glyph.
+        // Cache a common ink height for each line/column segment, including
+        // unselected glyphs, so dragging across ascenders and descenders cannot
+        // change the height. Loose font boxes are only a fallback, not padding.
         var result = new (double Top, double Bottom, int Line)[CharacterCount];
         foreach (PdfTextCharacter character in Characters)
             result[character.Index] = (character.Bounds.T, character.Bounds.B, -character.Index - 1);
 
-        int selectionLine = 0;
+        var segments = new List<SelectionSegment>();
+        var previousRow = new List<SelectionSegment>();
         foreach (TextLine line in _lines)
         {
+            var row = new List<SelectionSegment>();
             int start = 0;
-            PdfRect bounds = line.Characters[0].LooseBounds.Union(InkBounds(line.Characters[0]));
             for (int index = 1; index <= line.Characters.Length; index++)
             {
                 if (index < line.Characters.Length)
@@ -474,23 +473,78 @@ public sealed class PdfTextPage
                     // Hit-test lines may span columns. Do not let a large font
                     // in a separate column inflate this column's line height.
                     if (next.L - previous.R <= Math.Max(previous.Height, next.Height) * 2)
-                    {
-                        bounds = bounds.Union(next).Union(InkBounds(line.Characters[index]));
                         continue;
-                    }
                 }
 
-                for (int member = start; member < index; member++)
-                    result[line.Characters[member].Index] = (bounds.T, bounds.B, selectionLine);
-                selectionLine++;
-                if (index < line.Characters.Length)
-                {
-                    start = index;
-                    bounds = line.Characters[index].LooseBounds.Union(InkBounds(line.Characters[index]));
-                }
+                row.Add(MeasureSelectionSegment(line, start, index));
+                start = index;
             }
+            LimitSelectionPadding(previousRow, row);
+            segments.AddRange(row);
+            previousRow = row;
+        }
+
+        for (int selectionLine = 0; selectionLine < segments.Count; selectionLine++)
+        {
+            SelectionSegment segment = segments[selectionLine];
+            for (int member = segment.Start; member < segment.End; member++)
+                result[segment.Line.Characters[member].Index] = (
+                    segment.Bounds.T + segment.Padding,
+                    segment.Bounds.B - segment.Padding,
+                    selectionLine);
         }
         return result;
+    }
+
+    private SelectionSegment MeasureSelectionSegment(TextLine line, int start, int end)
+    {
+        PdfRect? ink = null;
+        PdfRect loose = line.Characters[start].LooseBounds;
+        for (int index = start; index < end; index++)
+        {
+            PdfTextCharacter character = line.Characters[index];
+            loose = loose.Union(character.LooseBounds);
+            if (IsLayoutWhitespace(character.Unicode) || !character.HasGeometry ||
+                !character.Bounds.Intersects(CropBox)) continue;
+            ink = ink is { } bounds ? bounds.Union(character.Bounds) : character.Bounds;
+        }
+
+        // PDF points, applied once before zoom. A segment without usable ink
+        // retains the old loose bounds without adding a second layer of space.
+        return new SelectionSegment(line, start, end, ink ?? loose,
+            ink is { } glyphs ? Math.Clamp(glyphs.Height * 0.05, 0.25, 0.75) : 0);
+    }
+
+    private static void LimitSelectionPadding(
+        List<SelectionSegment> upperRow, List<SelectionSegment> lowerRow)
+    {
+        // Rows and their column segments are already ordered. Each segment is
+        // visited at most twice; remote columns must not consume its padding.
+        int upper = 0;
+        int lower = 0;
+        while (upper < upperRow.Count && lower < lowerRow.Count)
+        {
+            SelectionSegment above = upperRow[upper];
+            SelectionSegment below = lowerRow[lower];
+            if (above.Bounds.L < below.Bounds.R && below.Bounds.L < above.Bounds.R)
+            {
+                double halfGap = Math.Max(0, (above.Bounds.B - below.Bounds.T) / 2);
+                above.Padding = Math.Min(above.Padding, halfGap);
+                below.Padding = Math.Min(below.Padding, halfGap);
+            }
+            if (above.Bounds.R <= below.Bounds.R) upper++;
+            else lower++;
+        }
+    }
+
+    private sealed class SelectionSegment(
+        TextLine line, int start, int end, PdfRect bounds, double padding)
+    {
+        public TextLine Line { get; } = line;
+        public int Start { get; } = start;
+        public int End { get; } = end;
+        public PdfRect Bounds { get; } = bounds;
+        public double Padding { get; set; } = padding;
     }
 
     private static double MeasureMedianGlyphHeight(

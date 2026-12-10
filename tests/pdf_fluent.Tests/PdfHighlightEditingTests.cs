@@ -12,8 +12,11 @@ namespace pdf_fluent.Tests;
 
 public sealed class PdfHighlightEditingTests
 {
-    [AvaloniaFact]
-    public async Task OverlayGeometryUsesCommittedZoomBeforeDuringAndAfterVisualZoom()
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.75)]
+    [InlineData(4)]
+    public async Task OverlayGeometryUsesCommittedZoomBeforeDuringAndAfterVisualZoom(double zoom)
     {
         using var service = new FakePdfDocumentService(1);
         service.AllowRenders();
@@ -29,14 +32,17 @@ public sealed class PdfHighlightEditingTests
         PdfRect highlight = document.Highlights[0].Rects[0];
         Assert.Equal(1.5, document.HighlightCornerRadius);
 
-        document.Zoom = 1.75;
+        document.Zoom = zoom;
         document.SetVisualZoom(0.9);
         Rect during = overlay.GetLayoutBounds(highlight);
         document.SetVisualZoom(null);
         Rect after = overlay.GetLayoutBounds(highlight);
 
-        double scale = DocumentTabViewModel.LayoutScale * 1.75;
-        Assert.Equal(new Rect(20 * scale, 49 * scale, 10 * scale, 14 * scale), during);
+        double scale = DocumentTabViewModel.LayoutScale * zoom;
+        Assert.Equal(20 * scale, during.X, 8);
+        Assert.Equal(49.4 * scale, during.Y, 8);
+        Assert.Equal(10 * scale, during.Width, 8);
+        Assert.Equal(13.2 * scale, during.Height, 8);
         Assert.Equal(during, after);
 
         document.SetSelection(new PdfTextRange(

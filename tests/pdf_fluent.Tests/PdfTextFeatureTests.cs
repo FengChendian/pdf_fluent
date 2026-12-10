@@ -62,8 +62,8 @@ public sealed class PdfTextFeatureTests
 
         Assert.Equal(2, document.Highlights.Count);
         Assert.All(document.Highlights, highlight => Assert.Single(highlight.Rects));
-        Assert.Equal(new PdfRect(20, 751, 60, 737), document.Highlights[0].Rects[0]);
-        Assert.Equal(new PdfRect(20, 751, 50, 737), document.Highlights[1].Rects[0]);
+        Assert.Equal(new PdfRect(20, 750.6, 60, 737.4), document.Highlights[0].Rects[0]);
+        Assert.Equal(new PdfRect(20, 750.6, 50, 737.4), document.Highlights[1].Rects[0]);
         Assert.Null(document.HighlightErrorMessage);
         document.HighlightCornerRadius = 5;
         Assert.Equal(5, document.HighlightCornerRadius);
@@ -296,11 +296,14 @@ public sealed class PdfTextFeatureTests
                 PdfTextPage page = await document.GetTextPageAsync(0);
                 Assert.StartsWith(letters, page.Text);
                 Assert.True(page.Characters.Take(letters.Length).Select(character => character.Bounds.Height).Distinct().Count() > 1);
+                double inkTop = page.Characters.Take(letters.Length).Max(character => character.Bounds.T);
+                double inkBottom = page.Characters.Take(letters.Length).Min(character => character.Bounds.B);
+                double padding = Math.Clamp((inkTop - inkBottom) * 0.05, 0.25, 0.75);
                 expected = new PdfRect(
                     page.Characters[0].Bounds.L,
-                    page.Characters.Take(letters.Length).Max(character => character.LooseBounds.T),
+                    inkTop + padding,
                     page.Characters[letters.Length - 1].Bounds.R,
-                    page.Characters.Take(letters.Length).Min(character => character.LooseBounds.B));
+                    inkBottom - padding);
 
                 for (int count = 1; count <= letters.Length; count++)
                 {

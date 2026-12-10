@@ -200,8 +200,8 @@ public sealed class PdfTextModelTests
 
         IReadOnlyList<PdfRect> rects = page.GetMergedRects(0, 4);
         Assert.Equal(2, rects.Count);
-        Assert.Equal(new PdfRect(5, 111, 35, 99), rects[0]);
-        Assert.Equal(new PdfRect(5, 91, 10, 79), rects[1]);
+        Assert.Equal(new PdfRect(5, 110.5, 35, 99.5), rects[0]);
+        Assert.Equal(new PdfRect(5, 90.5, 10, 79.5), rects[1]);
     }
 
     [Fact]
@@ -215,8 +215,8 @@ public sealed class PdfTextModelTests
 
         IReadOnlyList<PdfRect> rects = page.GetMergedRects(0, 2);
         Assert.Equal(2, rects.Count);
-        Assert.Equal(new PdfRect(100, 111, 110, 99), rects[0]);
-        Assert.Equal(new PdfRect(0, 111, 10, 99), rects[1]);
+        Assert.Equal(new PdfRect(100, 110.5, 110, 99.5), rects[0]);
+        Assert.Equal(new PdfRect(0, 110.5, 10, 99.5), rects[1]);
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class PdfTextModelTests
         ]);
 
         PdfRect rect = Assert.Single(page.GetMergedRects(0, 3));
-        Assert.Equal(new PdfRect(0, 111, 30, 99), rect);
+        Assert.Equal(new PdfRect(0, 110.5, 30, 99.5), rect);
     }
 
     [Fact]
@@ -252,8 +252,8 @@ public sealed class PdfTextModelTests
         for (int count = 1; count <= page.CharacterCount - start; count++)
         {
             PdfRect rect = Assert.Single(page.GetMergedRects(start, count));
-            Assert.Equal(115, rect.T);
-            Assert.Equal(96, rect.B);
+            Assert.Equal(114.75, rect.T);
+            Assert.Equal(96.25, rect.B);
             Assert.Equal(page.Characters[start].Bounds.L, rect.L);
             Assert.Equal(page.Characters[start + count - 1].Bounds.R, rect.R);
         }
@@ -270,9 +270,9 @@ public sealed class PdfTextModelTests
             new PdfTextCharacter(3, 'g', new PdfRect(10, 95, 20, 89), new PdfRect(10, 96, 20, 88)),
         ]);
 
-        Assert.Equal(new PdfRect(5, 112, 10, 98), Assert.Single(page.GetMergedRects(0, 1)));
-        Assert.Equal(new PdfRect(150, 112, 160, 94), Assert.Single(page.GetMergedRects(2, 1)));
-        Assert.Equal(new PdfRect(10, 96, 20, 90), Assert.Single(page.GetMergedRects(3, 1)));
+        Assert.Equal(new PdfRect(5, 112, 10, 98.25), Assert.Single(page.GetMergedRects(0, 1)));
+        Assert.Equal(new PdfRect(150, 112, 160, 94.25), Assert.Single(page.GetMergedRects(2, 1)));
+        Assert.Equal(new PdfRect(10, 95.3, 20, 90), Assert.Single(page.GetMergedRects(3, 1)));
         Assert.Equal(3, page.GetMergedRects(0, 4).Count);
     }
 
@@ -293,11 +293,118 @@ public sealed class PdfTextModelTests
 
         foreach (PdfTextCharacter character in characters)
         {
-            Assert.Equal(character.LooseBounds, Assert.Single(page.GetMergedRects(character.Index, 1)));
+            Assert.Equal(new PdfRect(character.Bounds.L, character.Bounds.T + 0.5,
+                character.Bounds.R, character.Bounds.B - 0.5),
+                Assert.Single(page.GetMergedRects(character.Index, 1)));
             Assert.Equal(character.Index, Assert.NotNull(page.HitTest(
                 character.Bounds.CenterX, character.Bounds.CenterY)).CharacterIndex);
         }
         Assert.Equal(6, page.GetMergedRects(0, characters.Count).Count);
+    }
+
+    [Theory]
+    [InlineData(2, 0.25)]
+    [InlineData(10, 0.5)]
+    [InlineData(40, 0.75)]
+    public void SelectionPaddingUsesInkHeightAndIsSymmetricAndBounded(double height, double padding)
+    {
+        var ink = new PdfRect(10, 100 + height, 20, 100);
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            // Deliberately asymmetric font metrics must not move the highlight.
+            new PdfTextCharacter(0, 'A', ink, new PdfRect(9, 130 + height, 21, 99), BaselineY: 100),
+        ]);
+
+        Assert.Equal(new PdfRect(10, ink.T + padding, 20, ink.B - padding),
+            Assert.Single(page.GetMergedRects(0, 1)));
+    }
+
+    [Fact]
+    public void WhitespaceAndMissingGlyphBoxesDoNotInflateSelectionHeight()
+    {
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            new PdfTextCharacter(0, 'a', new PdfRect(10, 107, 18, 100), new PdfRect(9, 120, 19, 95), BaselineY: 100),
+            new PdfTextCharacter(1, ' ', new PdfRect(19, 150, 24, 80), new PdfRect(19, 155, 24, 75), BaselineY: 100),
+            new PdfTextCharacter(2, '\r', new PdfRect(24, 150, 25, 80), new PdfRect(24, 155, 25, 75), BaselineY: 100),
+            new PdfTextCharacter(3, 'x', default, new PdfRect(25, 160, 30, 70), BaselineY: 100),
+            new PdfTextCharacter(4, 'A', new PdfRect(30, 110, 38, 100), new PdfRect(29, 120, 39, 95), BaselineY: 100),
+            new PdfTextCharacter(5, 'g', new PdfRect(40, 107, 48, 97), new PdfRect(39, 120, 49, 95), BaselineY: 100),
+        ]);
+
+        for (int index = 0; index < page.CharacterCount; index++)
+        {
+            if (index == 3) continue; // No horizontal glyph geometry to select.
+            PdfRect rect = Assert.Single(page.GetMergedRects(index, 1));
+            Assert.Equal(110.65, rect.T, 8);
+            Assert.Equal(96.35, rect.B, 8);
+        }
+    }
+
+    [Fact]
+    public void SelectionFallsBackToLooseBoundsWhenTheWholeSegmentHasNoUsableInk()
+    {
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            new PdfTextCharacter(0, ' ', new PdfRect(10, 107, 18, 100), new PdfRect(9, 112, 19, 98), BaselineY: 100),
+            new PdfTextCharacter(1, 'x', default, new PdfRect(19, 114, 29, 96), BaselineY: 100),
+        ]);
+
+        Assert.Equal(new PdfRect(10, 114, 18, 96), Assert.Single(page.GetMergedRects(0, 1)));
+    }
+
+    [Theory]
+    [InlineData(0.4, 0.2)]
+    [InlineData(0, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(4, 0.5)]
+    public void CloseRowsLimitBothSidesOfPaddingWithoutShrinkingTheInk(double gap, double padding)
+    {
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            new PdfTextCharacter(0, 'A', new PdfRect(10, 110, 20, 100), new PdfRect(9, 115, 21, 95), BaselineY: 100),
+            new PdfTextCharacter(1, 'g', new PdfRect(10, 100 - gap, 20, 90 - gap),
+                new PdfRect(9, 105 - gap, 21, 85 - gap), BaselineY: 90 - gap),
+        ]);
+
+        PdfRect upper = Assert.Single(page.GetMergedRects(0, 1));
+        PdfRect lower = Assert.Single(page.GetMergedRects(1, 1));
+        Assert.Equal(110 + padding, upper.T, 8);
+        Assert.Equal(100 - padding, upper.B, 8);
+        Assert.Equal(100 - gap + padding, lower.T, 8);
+        Assert.Equal(90 - gap - padding, lower.B, 8);
+        if (gap >= 0) Assert.True(upper.B >= lower.T - 1e-8);
+    }
+
+    [Fact]
+    public void PaddingUsesTheSmallerGapOnBothSidesOfTheMiddleRow()
+    {
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            new PdfTextCharacter(0, 'A', new PdfRect(10, 121, 20, 111), new PdfRect(9, 126, 21, 106), BaselineY: 111),
+            new PdfTextCharacter(1, 'B', new PdfRect(10, 110, 20, 100), new PdfRect(9, 115, 21, 95), BaselineY: 100),
+            new PdfTextCharacter(2, 'g', new PdfRect(10, 99.6, 20, 89.6), new PdfRect(9, 104.6, 21, 84.6), BaselineY: 89.6),
+        ]);
+
+        PdfRect middle = Assert.Single(page.GetMergedRects(1, 1));
+        Assert.Equal(110.2, middle.T, 8);
+        Assert.Equal(99.8, middle.B, 8);
+        Assert.True(Assert.Single(page.GetMergedRects(0, 1)).B > middle.T);
+        Assert.Equal(middle.B, Assert.Single(page.GetMergedRects(2, 1)).T, 8);
+    }
+
+    [Fact]
+    public void CloseRowsInAnotherColumnDoNotReduceSelectionPadding()
+    {
+        var page = new PdfTextPage(0, new PdfRect(0, 200, 200, 0),
+        [
+            new PdfTextCharacter(0, 'A', new PdfRect(10, 110, 20, 100), new PdfRect(9, 115, 21, 95), BaselineY: 100),
+            new PdfTextCharacter(1, 'g', new PdfRect(150, 100.2, 160, 90.2),
+                new PdfRect(149, 105.2, 161, 85.2), BaselineY: 90.2),
+        ]);
+
+        Assert.Equal(new PdfRect(10, 110.5, 20, 99.5), Assert.Single(page.GetMergedRects(0, 1)));
+        Assert.Equal(new PdfRect(150, 100.7, 160, 89.7), Assert.Single(page.GetMergedRects(1, 1)));
     }
 
     [Theory]
