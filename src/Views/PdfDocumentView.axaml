@@ -195,6 +195,9 @@
             <Setter Property="Foreground" Value="{Binding $parent[ToggleButton].Foreground}" />
         </Style>
         <Style Selector="TextBox.inline-page-input">
+            <!-- Preserve the shared text baseline through nested centering at fractional DPI.
+                 Glyph rendering still snaps the baseline to device pixels. -->
+            <Setter Property="UseLayoutRounding" Value="False" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="Height" Value="20" />
             <Setter Property="MinHeight" Value="0" />
@@ -254,10 +257,11 @@
             <Setter Property="Height" Value="26" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="ToggleButton.case-sensitive-button">
+            <Setter Property="UseLayoutRounding" Value="False" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter" />
         </Style>
@@ -426,7 +430,7 @@
                                 <Button x:Name="ZoomOutButton" Classes="tool-button" Click="OnZoomOutClick" ToolTip.Tip="缩小" AutomationProperties.Name="缩小">
                                     <controls:ReaderIcon Kind="Minus" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
                                 </Button>
-                                <Button x:Name="ResetZoomButton" Grid.Column="1" Classes="tool-button" Width="48" Click="OnResetZoomClick" ToolTip.Tip="重置缩放" AutomationProperties.Name="重置缩放">
+                                <Button x:Name="ResetZoomButton" Grid.Column="1" Classes="tool-button" Width="48" UseLayoutRounding="False" Click="OnResetZoomClick" ToolTip.Tip="重置缩放" AutomationProperties.Name="重置缩放">
                                     <TextBlock Text="{Binding ZoomPercent, StringFormat='{}{0}%'}" FontSize="12" />
                                 </Button>
                                 <Button x:Name="ZoomInButton" Grid.Column="2" Classes="tool-button" Click="OnZoomInClick" ToolTip.Tip="放大" AutomationProperties.Name="放大">
@@ -461,9 +465,9 @@
                                      Text="{Binding CurrentPage, Mode=OneWay}" KeyDown="OnPageJumpTextBoxKeyDown" LostFocus="OnPageInputLostFocus"
                                      GotFocus="OnPageInputGotFocus" TextChanged="OnPageJumpTextChanged" AutomationProperties.Name="目标页码"
                                      ToolTip.Tip="输入页码后按 Enter 跳转，Esc 取消" />
-                            <TextBlock Text="/" FontSize="12" Foreground="#8E929B" VerticalAlignment="Center" />
+                            <TextBlock Text="/" FontSize="12" Foreground="#8E929B" VerticalAlignment="Center" UseLayoutRounding="False" />
                             <TextBlock x:Name="TotalPagesText" Text="{Binding PageCount}" MinWidth="{Binding PageNumberTextWidth}"
-                                       FontSize="12" Foreground="#8E929B" VerticalAlignment="Center" TextAlignment="Center" />
+                                       FontSize="12" Foreground="#8E929B" VerticalAlignment="Center" TextAlignment="Center" UseLayoutRounding="False" />
                             <Button x:Name="NextPageButton" Classes="tool-button" Click="OnNextPageClick" IsEnabled="{Binding CanGoToNextPage}" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
                                 <controls:ReaderIcon Kind="Right" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
                             </Button>
@@ -756,10 +760,11 @@
                 <Grid x:Name="FindBar" Height="42" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" Margin="12,0,10,0" ColumnSpacing="6">
                     <controls:ReaderIcon Kind="Search" Width="14" Height="14" Foreground="#8E929B" VerticalAlignment="Center" Margin="0,0,5,0" />
                     <TextBox x:Name="SearchTextBox" Classes="find-input" Grid.Column="1" Text="{Binding SearchQuery}" PlaceholderText="查找关键词…"
+                             UseLayoutRounding="False"
                              FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter"
-                             MinWidth="50" MinHeight="0" Height="32" Padding="3,4" FontSize="13" FontWeight="Normal" Foreground="#18181B" BorderThickness="0" Background="Transparent"
+                             MinWidth="50" MinHeight="0" Height="32" Padding="3,4" FontSize="12" FontWeight="Normal" Foreground="#18181B" BorderThickness="0" Background="Transparent"
                              VerticalAlignment="Center" VerticalContentAlignment="Center" KeyDown="OnFindInputKeyDown" AutomationProperties.Name="查找关键词" />
-                    <TextBlock x:Name="SearchMatchCountText" Grid.Column="2" Text="{Binding SearchMatchIndicator}" FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter" FontSize="11.5" FontFeatures="tnum" Foreground="#8E929B" VerticalAlignment="Center" Margin="6,0" ToolTip.Tip="{Binding SearchStatus}" />
+                    <TextBlock x:Name="SearchMatchCountText" Grid.Column="2" Text="{Binding SearchMatchIndicator}" FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter" FontSize="12" FontFeatures="tnum" Foreground="#8E929B" VerticalAlignment="Center" Margin="6,0" UseLayoutRounding="False" ToolTip.Tip="{Binding SearchStatus}" />
                     <ToggleButton x:Name="SearchCaseButton" Classes="tool-button find-button case-sensitive-button" Grid.Column="3" Content="Aa" IsChecked="{Binding SearchMatchCase}" ToolTip.Tip="区分大小写" AutomationProperties.Name="区分大小写" />
                     <ToggleButton x:Name="SearchContextButton" Classes="tool-button find-button" Grid.Column="4" IsChecked="{Binding IsSearchContextVisible}" ToolTip.Tip="上下文匹配" AutomationProperties.Name="展开或收起上下文匹配">
                         <controls:ReaderIcon Kind="List" Width="14" Height="14" Foreground="{Binding $parent[ToggleButton].Foreground}" />

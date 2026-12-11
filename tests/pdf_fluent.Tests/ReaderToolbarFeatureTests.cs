@@ -171,10 +171,11 @@ public sealed class ReaderToolbarFeatureTests
             var button = Named<ToggleButton>(view, "SearchCaseButton");
             var surface = Named<ContentPresenter>(button, "PART_ContentPresenter");
             var label = surface.GetVisualDescendants().OfType<TextBlock>().Single();
-            Assert.Equal(13, input.FontSize);
+            Assert.Equal(12, input.FontSize);
             Assert.Equal(12, label.FontSize);
             Assert.Equal(FontWeight.SemiBold, label.FontWeight);
-            Assert.Equal(11.5, count.FontSize);
+            Assert.Equal(12, count.FontSize);
+            Assert.Equal(FontWeight.Normal, count.FontWeight);
             Assert.Contains("Inter", new Typeface(label.FontFamily, label.FontStyle, label.FontWeight).GlyphTypeface.FamilyName);
             Assert.Contains("Inter", new Typeface(input.FontFamily).GlyphTypeface.FamilyName);
             Assert.NotEmpty(count.FontFeatures!);
@@ -200,6 +201,88 @@ public sealed class ReaderToolbarFeatureTests
             Assert.False(document.SearchMatchCase);
             window.MouseMove(new Point(300, 300));
             AssertPaint("Transparent", "#52525B");
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(1.75)]
+    [InlineData(2)]
+    public async Task ReaderTextSharesTwelvePointSizeAndAlignedBaselines(double scaling)
+    {
+        using var scope = (IDisposable)typeof(AvaloniaLocator).GetMethod("EnterScope")!.Invoke(null, null)!;
+        SkiaPlatform.Initialize();
+        // Other Headless tests may already have cached the synthetic font services.
+        var locator = (AvaloniaLocator)typeof(AvaloniaLocator).GetProperty("CurrentMutable")!.GetValue(null)!;
+        object PlatformService(Type type) => typeof(AvaloniaLocator).GetMethod("GetService",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(locator, [type])!;
+        void Bind<T>(T value)
+        {
+            object binding = typeof(AvaloniaLocator).GetMethod("Bind", Type.EmptyTypes)!
+                .MakeGenericMethod(typeof(T)).Invoke(locator, null)!;
+            binding.GetType().GetMethod("ToConstant")!.MakeGenericMethod(typeof(T)).Invoke(binding, [value]);
+        }
+        Bind(new FontManager((IFontManagerImpl)PlatformService(typeof(IFontManagerImpl))));
+        Bind(new Avalonia.Media.TextFormatting.TextShaper(
+            (ITextShaperImpl)PlatformService(typeof(ITextShaperImpl))));
+        using var service = new FakePdfDocumentService(123);
+        using var document = new DocumentTabViewModel("unused.pdf", service);
+        await document.LoadAsync();
+        document.ShowSearch();
+        // Match Program.WithInterFont's inherited font while measuring with real Skia metrics.
+        var view = new PdfDocumentView
+        {
+            DataContext = document,
+            FontFamily = new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter")
+        };
+        var window = new Window { Width = 1200, Height = 900, Content = view };
+        try
+        {
+            window.Show(); SetScaling(window, scaling); window.UpdateLayout();
+            var input = Named<TextBox>(view, "SearchTextBox");
+            var count = Named<TextBlock>(view, "SearchMatchCountText");
+            var button = Named<ToggleButton>(view, "SearchCaseButton");
+            var label = Named<ContentPresenter>(button, "PART_ContentPresenter")
+                .GetVisualDescendants().OfType<TextBlock>().Single();
+            var searchText = input.GetVisualDescendants().OfType<TextPresenter>().Single();
+            input.Text = "PDF";
+            window.UpdateLayout();
+            var pageInput = Named<TextBox>(view, "PageJumpTextBox");
+            var pageText = pageInput.GetVisualDescendants().OfType<TextPresenter>().Single();
+            var total = Named<TextBlock>(view, "TotalPagesText");
+            var separator = ((StackPanel)total.Parent!).Children.OfType<TextBlock>().Single(text => text.Text == "/");
+            var zoom = Named<Button>(view, "ResetZoomButton").GetVisualDescendants().OfType<TextBlock>().Single();
+            Assert.Equal(12, input.FontSize);
+            Assert.Equal(12, label.FontSize);
+            Assert.Equal(FontWeight.SemiBold, label.FontWeight);
+            foreach (var text in new[] { count, total, separator, zoom })
+            {
+                Assert.Equal(12, text.FontSize);
+                Assert.Equal(FontWeight.Normal, text.FontWeight);
+                Assert.Contains("Inter", new Typeface(text.FontFamily).GlyphTypeface.FamilyName);
+            }
+            Assert.Equal(12, pageInput.FontSize);
+
+            // Include template text origins, not just the outer controls' vertical centers.
+            double Baseline(Control control, double baseline) => control.TranslatePoint(new Point(0, baseline), view)!.Value.Y;
+            void AssertAligned(double expected, double actual) => Assert.True(Math.Abs(expected - actual) * scaling <= 0.01,
+                $"Expected baseline {expected}, actual {actual}, scaling {scaling}");
+            foreach (string indicator in new[] { "0 / 0", "1 / 6", "123 / 999" })
+            {
+                count.SetCurrentValue(TextBlock.TextProperty, indicator);
+                window.UpdateLayout();
+                double countBaseline = Baseline(count, count.TextLayout.Baseline);
+                AssertAligned(countBaseline, Baseline(label, label.TextLayout.Baseline));
+                AssertAligned(countBaseline, Baseline(searchText, searchText.TextLayout.Baseline));
+            }
+            double totalBaseline = Baseline(total, total.TextLayout.Baseline);
+            AssertAligned(totalBaseline, Baseline(pageText, pageText.TextLayout.Baseline));
+            AssertAligned(totalBaseline, Baseline(separator, separator.TextLayout.Baseline));
+            AssertAligned(totalBaseline, Baseline(zoom, zoom.TextLayout.Baseline));
         }
         finally { window.Close(); }
     }
