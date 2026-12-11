@@ -129,6 +129,10 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
+        <Style Selector="Button.zoom-button">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
         <Style Selector="Button.tool-button:pointerover">
             <Setter Property="Background" Value="#0E0F172A" />
         </Style>
@@ -199,7 +203,7 @@
                  Glyph rendering still snaps the baseline to device pixels. -->
             <Setter Property="UseLayoutRounding" Value="False" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Height" Value="20" />
+            <Setter Property="Height" Value="26" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="4,0" />
             <Setter Property="CornerRadius" Value="4" />
@@ -209,7 +213,9 @@
             <Setter Property="FontSize" Value="12" />
             <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="#18181B" />
+            <Setter Property="Foreground" Value="#52525B" />
+            <Setter Property="SelectionBrush" Value="#CFE5FC" />
+            <Setter Property="SelectionForegroundBrush" Value="#52525B" />
         </Style>
         <Style Selector="TextBox.inline-page-input /template/ Border#PART_BorderElement,
                          TextBox.inline-page-input:pointerover /template/ Border#PART_BorderElement,
@@ -287,9 +293,21 @@
             <Setter Property="Background" Value="#160F172A" />
             <Setter Property="Foreground" Value="#18181B" />
         </Style>
+        <Style Selector="TextBox.find-input">
+            <Setter Property="SelectionBrush" Value="#CFE5FC" />
+            <Setter Property="SelectionForegroundBrush" Value="#18181B" />
+        </Style>
         <Style Selector="TextBox.find-input /template/ Border#PART_BorderElement">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="ListBox#SearchResultsList > ListBoxItem">
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="ListBox#SearchResultsList > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter,
+                         ListBox#SearchResultsList > ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#E8F3FE" />
+            <Setter Property="CornerRadius" Value="8" />
         </Style>
         <Style Selector="Border.page-surface">
             <Setter Property="BoxShadow" Value="0 4 22 0 #14000000" />
@@ -425,15 +443,16 @@
                 </StackPanel>
                 <Border x:Name="ReaderToolbar" Grid.Column="1" Background="Transparent" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="8" Height="30">
-                        <Border Background="#0E0F172A" CornerRadius="7" Padding="2,0,3,0">
-                            <Grid x:Name="ZoomControls" Height="30" ColumnDefinitions="30,48,30" ColumnSpacing="4">
-                                <Button x:Name="ZoomOutButton" Classes="tool-button" Click="OnZoomOutClick" ToolTip.Tip="缩小" AutomationProperties.Name="缩小">
+                        <Border x:Name="ZoomControlsBackground" Background="#0E0F172A" CornerRadius="7" Padding="2,0,3,0"
+                                Height="26" VerticalAlignment="Center" UseLayoutRounding="False">
+                            <Grid x:Name="ZoomControls" Height="26" ColumnDefinitions="30,48,30" ColumnSpacing="4">
+                                <Button x:Name="ZoomOutButton" Classes="tool-button zoom-button" Click="OnZoomOutClick" ToolTip.Tip="缩小" AutomationProperties.Name="缩小">
                                     <controls:ReaderIcon Kind="Minus" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
                                 </Button>
-                                <Button x:Name="ResetZoomButton" Grid.Column="1" Classes="tool-button" Width="48" UseLayoutRounding="False" Click="OnResetZoomClick" ToolTip.Tip="重置缩放" AutomationProperties.Name="重置缩放">
+                                <Button x:Name="ResetZoomButton" Grid.Column="1" Classes="tool-button zoom-button" Width="48" UseLayoutRounding="False" Click="OnResetZoomClick" ToolTip.Tip="重置缩放" AutomationProperties.Name="重置缩放">
                                     <TextBlock Text="{Binding ZoomPercent, StringFormat='{}{0}%'}" FontSize="12" />
                                 </Button>
-                                <Button x:Name="ZoomInButton" Grid.Column="2" Classes="tool-button" Click="OnZoomInClick" ToolTip.Tip="放大" AutomationProperties.Name="放大">
+                                <Button x:Name="ZoomInButton" Grid.Column="2" Classes="tool-button zoom-button" Click="OnZoomInClick" ToolTip.Tip="放大" AutomationProperties.Name="放大">
                                     <controls:ReaderIcon Kind="Plus" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
                                 </Button>
                             </Grid>
@@ -477,7 +496,8 @@
                     <Button x:Name="MoreToolsButton" Classes="tool-button" ToolTip.Tip="纸张色调" AutomationProperties.Name="阅读偏好">
                         <controls:ReaderIcon Kind="More" Foreground="{Binding $parent[Button].Foreground}" />
                         <Button.Flyout>
-                            <controls:UnselectedMenuFlyout Placement="BottomEdgeAlignedRight"
+                            <controls:UnselectedMenuFlyout Placement="BottomEdgeAlignedRight" UseScopedDismissOverlay="True"
+                                DismissOverlayTarget="{Binding #DocumentViewport}"
                                 FlyoutPresenterTheme="{StaticResource PaperToneMenuPresenterTheme}" ItemContainerTheme="{StaticResource PaperToneMenuItemTheme}">
                                 <MenuItem Header="纯白" Classes="white" Classes.current="{Binding IsWhitePaper}" ToggleType="Radio" IsChecked="{Binding IsWhitePaper, Mode=OneWay}" Click="OnWhitePaperClick" />
                                 <MenuItem Header="护眼" Classes="sepia" Classes.current="{Binding IsSepiaPaper}" ToggleType="Radio" IsChecked="{Binding IsSepiaPaper, Mode=OneWay}" Click="OnSepiaPaperClick" />

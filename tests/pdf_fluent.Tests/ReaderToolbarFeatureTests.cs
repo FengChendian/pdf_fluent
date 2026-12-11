@@ -107,7 +107,28 @@ public sealed class ReaderToolbarFeatureTests
             Click(window, Named<Button>(view, "SearchButton"));
             var input = Named<TextBox>(view, "SearchTextBox");
             input.Text = "pdf";
+            input.SelectAll();
+            var searchText = input.GetVisualDescendants().OfType<TextPresenter>().Single();
+            Assert.Equal(Color.Parse("#CFE5FC"), Assert.IsAssignableFrom<ISolidColorBrush>(searchText.SelectionBrush).Color);
+            Assert.Equal(Color.Parse("#18181B"), Assert.IsAssignableFrom<ISolidColorBrush>(searchText.SelectionForegroundBrush).Color);
             await WaitUntilAsync(() => !document.IsSearching && document.SearchResults.Count == 3);
+            Click(window, Named<ToggleButton>(view, "SearchContextButton"));
+            window.UpdateLayout();
+            var results = Named<ListBox>(view, "SearchResultsList");
+            var selected = results.GetVisualDescendants().OfType<ListBoxItem>().Single(item => item.IsSelected);
+            var selectedSurface = Named<ContentPresenter>(selected, "PART_ContentPresenter");
+            void AssertSelectedSurface()
+            {
+                Assert.Equal(Color.Parse("#E8F3FE"), Assert.IsAssignableFrom<ISolidColorBrush>(selectedSurface.Background).Color);
+                Assert.Equal(new CornerRadius(8), selectedSurface.CornerRadius);
+            }
+            AssertSelectedSurface();
+            window.MouseMove(Center(selected, window));
+            AssertSelectedSurface();
+            Click(window, selected);
+            AssertSelectedSurface();
+            Click(window, Named<ToggleButton>(view, "SearchContextButton"));
+            input.Focus();
             Assert.Equal(1, document.ActiveSearchResult!.PageNumber);
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             Assert.Equal(2, document.ActiveSearchResult!.PageNumber);
@@ -370,11 +391,14 @@ public sealed class ReaderToolbarFeatureTests
             var input = Named<TextBox>(view, "PageJumpTextBox");
             var total = Named<TextBlock>(view, "TotalPagesText");
             var text = input.GetVisualDescendants().OfType<TextPresenter>().Single();
-            Assert.InRange(Math.Abs(input.Bounds.Height - 20) * scaling, 0, 0.51);
+            Assert.InRange(Math.Abs(input.Bounds.Height - 26) * scaling, 0, 0.51);
             Assert.True(input.Bounds.Width > input.Bounds.Height);
             Assert.InRange(Math.Abs(Center(input, view).Y - Center(total, view).Y), 0, 0.51 / scaling);
             Assert.True(input.Bounds.Width - input.Padding.Left - input.Padding.Right >= total.Bounds.Width);
-            Assert.InRange(input.Bounds.Height - text.TextLayout.Height, 0, 9);
+            Assert.InRange(input.Bounds.Height - text.TextLayout.Height, 0, 15);
+            var percentage = Assert.IsType<TextBlock>(Named<Button>(view, "ResetZoomButton").Content);
+            Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(percentage.Foreground).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(text.Foreground).Color);
             var pageInputSurface = Named<Border>(input, "PART_BorderElement");
             void AssertPageBackground() => Assert.Equal(Color.Parse("#0E0F172A"),
                 Assert.IsAssignableFrom<ISolidColorBrush>(pageInputSurface.Background).Color);
@@ -385,6 +409,8 @@ public sealed class ReaderToolbarFeatureTests
             input.SelectAll();
             Assert.True(input.IsFocused);
             Assert.Equal(input.Text, input.SelectedText);
+            Assert.Equal(Color.Parse("#CFE5FC"), Assert.IsAssignableFrom<ISolidColorBrush>(text.SelectionBrush).Color);
+            Assert.Equal(Color.Parse("#52525B"), Assert.IsAssignableFrom<ISolidColorBrush>(text.SelectionForegroundBrush).Color);
             AssertPageBackground();
             window.MouseMove(new Point(300, 300));
             Assert.True(input.IsFocused);

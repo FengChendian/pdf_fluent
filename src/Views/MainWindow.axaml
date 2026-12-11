@@ -281,7 +281,7 @@
                             CornerRadius="10" BorderThickness="0" Cursor="Hand" ToolTip.Tip="更多操作">
                         <i:Icon Value="fa-solid fa-ellipsis" FontSize="15" Foreground="#7D8496" />
                         <Button.Flyout>
-                            <controls:UnselectedMenuFlyout Placement="BottomEdgeAlignedRight"
+                            <controls:UnselectedMenuFlyout Placement="BottomEdgeAlignedRight" UseScopedDismissOverlay="True"
                                         FlyoutPresenterTheme="{StaticResource MoreActionsMenuPresenterTheme}"
                                         ItemContainerTheme="{StaticResource MoreActionsMenuItemTheme}">
                                 <MenuItem Header="打开新文件" Command="{Binding OpenPdfCommand}" />

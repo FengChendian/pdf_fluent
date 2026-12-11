@@ -13,13 +13,17 @@ using static pdf_fluent.Tests.PdfTestHelpers;
 namespace pdf_fluent.Tests;
 
 /// <summary>
-/// 紧凑工具栏的图标按钮与页码导航同高，缩放百分比按钮保留更宽的文字空间。
+/// 紧凑工具栏的常规图标按钮与页码导航同高，缩放组与页码输入背景同高。
 /// 颜色弹层的锚点位置另由 PdfHighlightPaletteTests 覆盖。
 /// </summary>
 public sealed class ReaderToolbarAlignmentTests
 {
-    [AvaloniaFact]
-    public async Task HeaderToolButtonsShareThePageNavigationHeight()
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(2)]
+    public async Task HeaderToolButtonsAndCompactInputSurfacesHaveAlignedHeights(double scaling)
     {
         using var service = new FakePdfDocumentService(pageCount: 3);
         using var document = new DocumentTabViewModel("unused.pdf", service);
@@ -30,6 +34,7 @@ public sealed class ReaderToolbarAlignmentTests
         try
         {
             window.Show();
+            SetScaling(window, scaling);
             window.UpdateLayout();
 
             var header = Named<Border>(view, "ReaderHeader");
@@ -38,7 +43,7 @@ public sealed class ReaderToolbarAlignmentTests
 
             Button[] tools = header.GetVisualDescendants()
                 .OfType<Button>()
-                .Where(button => button.Classes.Contains("tool-button") && button.IsVisible && button.Name != "ResetZoomButton")
+                .Where(button => button.Classes.Contains("tool-button") && button.IsVisible && !button.Classes.Contains("zoom-button"))
                 .ToArray();
 
             Assert.NotEmpty(tools);
@@ -48,6 +53,26 @@ public sealed class ReaderToolbarAlignmentTests
                 Assert.Equal(navigation.Bounds.Height, tool.Bounds.Height, precision: 1);
                 Assert.Equal(tool.Bounds.Height, tool.Bounds.Width, precision: 1);
                 Assert.Equal(expectedBottom, Bottom(tool, view), precision: 1);
+            }
+
+            var zoomBackground = Named<Border>(view, "ZoomControlsBackground");
+            var input = Named<TextBox>(view, "PageJumpTextBox");
+            var inputSurface = Named<Border>(input, "PART_BorderElement");
+            Assert.Equal(26, zoomBackground.Bounds.Height, precision: 1);
+            Assert.Equal(zoomBackground.Bounds.Height, inputSurface.Bounds.Height, precision: 1);
+            Assert.InRange(Math.Abs(Center(zoomBackground, view).Y - Center(inputSurface, view).Y), 0, 1 / scaling);
+            Assert.True(zoomBackground.Bounds.Height < navigation.Bounds.Height);
+
+            foreach (string name in new[] { "ZoomOutButton", "ResetZoomButton", "ZoomInButton" })
+            {
+                var button = Named<Button>(view, name);
+                window.MouseMove(Center(button, window));
+                window.UpdateLayout();
+                var surface = Named<ContentPresenter>(button, "PART_ContentPresenter");
+                Assert.Equal(zoomBackground.Bounds.Height, surface.Bounds.Height, precision: 1);
+                Assert.Equal(Avalonia.Media.Color.Parse("#0E0F172A"),
+                    Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(surface.Background).Color);
+                Assert.InRange(Math.Abs(Center(surface, view).Y - Center(zoomBackground, view).Y), 0, 1 / scaling);
             }
         }
         finally { window.Close(); }
@@ -158,7 +183,8 @@ public sealed class ReaderToolbarAlignmentTests
     private static void AssertGap(Control left, Control right, Visual root, double expected, double scaling)
     {
         double gap = right.TranslatePoint(default, root)!.Value.X - left.TranslatePoint(new Point(left.Bounds.Width, 0), root)!.Value.X;
-        Assert.InRange(Math.Abs(gap - expected), 0, 1 / scaling);
+        // Allow floating-point noise at the one-device-pixel rounding boundary.
+        Assert.InRange(Math.Abs(gap - expected), 0, 1 / scaling + 1e-9);
     }
 
     private static void SetScaling(Window window, double scaling)

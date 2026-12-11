@@ -3,6 +3,8 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
+using pdf_fluent.Controls;
 using pdf_fluent.Diagnostics;
 using pdf_fluent.ViewModels;
 
@@ -17,6 +19,9 @@ public partial class MainWindow : Window
     {
         StartupTrace.Mark("MainWindow.ctor.enter");
         InitializeComponent();
+        if (MoreActionsButton.Flyout is UnselectedMenuFlyout menu)
+            menu.Opening += (_, _) => menu.DismissOverlayTarget = this.GetVisualDescendants()
+                .OfType<PdfDocumentView>().FirstOrDefault(view => view.IsEffectivelyVisible)?.FindControl<Grid>("DocumentViewport");
         StartupTrace.Mark("MainWindow.InitializeComponent");
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
