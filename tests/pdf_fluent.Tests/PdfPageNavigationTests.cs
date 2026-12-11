@@ -16,55 +16,26 @@ namespace pdf_fluent.Tests;
 public sealed class PdfPageNavigationTests
 {
     [AvaloniaFact]
-    public async Task PageJumpPanelFadesAndSlidesInLikeTheTableOfContents()
+    public async Task EditingPageNumberDoesNotResizeOrMoveTheViewport()
     {
-        using var service = new FakePdfDocumentService(pageCount: 3);
+        using var service = new FakePdfDocumentService(3);
         using var document = new DocumentTabViewModel("unused.pdf", service);
         await document.LoadAsync();
         var view = new PdfDocumentView { DataContext = document };
         var window = new Window { Width = 1200, Height = 900, Content = view };
-
         try
         {
-            window.Show();
-            window.UpdateLayout();
-            var overlay = Named<Grid>(view, "PageJumpOverlay");
-            var indicator = Named<TextBlock>(view, "PageIndicatorText");
-            var input = Named<TextBox>(view, "PageJumpTextBox");
+            window.Show(); window.UpdateLayout();
             var viewport = Named<Grid>(view, "DocumentViewport");
-            Rect viewportBounds = viewport.Bounds;
-            Assert.False(overlay.IsVisible);
-            Assert.Equal(0, overlay.Opacity);
-            Assert.Equal(new Thickness(0, 33, 16, 0), overlay.Margin);
-
-            Click(window, indicator);
-            window.UpdateLayout();
-            Assert.True(overlay.IsVisible);
-            Assert.True(input.IsKeyboardFocusWithin);
-            Assert.True(overlay.Opacity < 1);
-            Assert.True(overlay.Margin.Top < 41);
-
-            await Task.Delay(260);
-            window.UpdateLayout();
-            Assert.Equal(1, overlay.Opacity);
-            Assert.Equal(new Thickness(0, 41, 16, 0), overlay.Margin);
-            Assert.Equal(viewportBounds, viewport.Bounds);
-            var panel = Named<Border>(view, "PageJumpPanel");
-            var header = Named<Border>(view, "ReaderHeader");
-            Assert.Equal(header.Bounds.Bottom + 1, panel.TranslatePoint(default, view)!.Value.Y, precision: 1);
-
-            Click(window, indicator);
-            Assert.False(overlay.IsVisible);
-            await Task.Delay(260);
-            Click(window, indicator);
-            window.UpdateLayout();
-            Assert.True(overlay.IsVisible);
-            Assert.True(overlay.Opacity < 1);
-            Assert.True(overlay.Margin.Top < 41);
-            await Task.Delay(260);
-            window.UpdateLayout();
-            Assert.Equal(1, overlay.Opacity);
-            Assert.Equal(new Thickness(0, 41, 16, 0), overlay.Margin);
+            Rect before = viewport.Bounds;
+            var input = Named<TextBox>(view, "PageJumpTextBox");
+            Click(window, input); input.Text = "2"; window.UpdateLayout();
+            Assert.True(input.IsFocused);
+            Assert.Equal(before, viewport.Bounds);
+            Assert.Equal(1, document.CurrentPage);
+            Click(window, Named<Button>(view, "SearchButton"));
+            Assert.Equal("1", input.Text);
+            Assert.Equal(before, viewport.Bounds);
         }
         finally { window.Close(); }
     }
@@ -73,59 +44,31 @@ public sealed class PdfPageNavigationTests
     [InlineData(1, false)]
     [InlineData(3, false)]
     [InlineData(3, true)]
-    public async Task DisabledPageArrowsDoNotHoverOrActivateThePageJumpButton(int pageCount, bool atEnd)
+    public async Task DisabledPageArrowsDoNotHoverOrFocusTheInlineInput(int pageCount, bool atEnd)
     {
         using var service = new FakePdfDocumentService(pageCount);
         using var document = new DocumentTabViewModel("unused.pdf", service);
         await document.LoadAsync();
         var view = new PdfDocumentView { DataContext = document };
         var window = new Window { Width = 1200, Height = 900, Content = view };
-
         try
         {
-            window.Show();
-            window.UpdateLayout();
-            if (atEnd)
+            window.Show(); window.UpdateLayout();
+            if (atEnd) { view.DocumentScroller.Offset = new Vector(0, view.DocumentScroller.Extent.Height); window.UpdateLayout(); }
+            var input = Named<TextBox>(view, "PageJumpTextBox");
+            foreach (var arrow in new[] { Named<Button>(view, "PreviousPageButton"), Named<Button>(view, "NextPageButton") })
             {
-                view.DocumentScroller.Offset = new Vector(0, view.DocumentScroller.Extent.Height);
-                window.UpdateLayout();
-            }
-
-            Assert.Equal(atEnd ? pageCount : 1, document.CurrentPage);
-            var jump = Named<ToggleButton>(view, "PageJumpButton");
-            var jumpSurface = Named<ContentPresenter>(jump, "PART_ContentPresenter");
-            var previous = Named<Button>(view, "PreviousPageButton");
-            var next = Named<Button>(view, "NextPageButton");
-            var indicator = Named<TextBlock>(view, "PageIndicatorText");
-
-            foreach (Button arrow in new[] { previous, next })
-            {
-                var arrowSurface = Named<ContentPresenter>(arrow, "PART_ContentPresenter");
-                for (int move = 0; move < 5; move++)
-                {
-                    window.MouseMove(Center(indicator, window));
-                    Assert.True(jump.IsPointerOver);
-                    Assert.Equal(Color.Parse("#F0F2F8"), BrushColor(jumpSurface));
-
-                    window.MouseMove(Center(arrow, window));
-                    window.UpdateLayout();
-                    Assert.False(jump.IsPointerOver);
-                    Assert.Equal(Colors.Transparent, BrushColor(jumpSurface));
-                    Assert.Equal(arrow.IsEnabled ? Color.Parse("#F0F2F8") : Colors.Transparent,
-                        BrushColor(arrowSurface));
-                }
-
+                var surface = Named<ContentPresenter>(arrow, "PART_ContentPresenter");
+                window.MouseMove(Center(arrow, window));
+                Assert.Equal(arrow.IsEnabled ? Color.Parse("#0E0F172A") : Colors.Transparent, BrushColor(surface));
                 if (!arrow.IsEnabled)
                 {
+                    int current = document.CurrentPage;
                     Click(window, arrow);
-                    window.UpdateLayout();
-                    Assert.False(view.IsPageJumpVisible);
-                    Assert.False(jump.IsChecked);
+                    Assert.Equal(current, document.CurrentPage);
+                    Assert.False(input.IsFocused);
                 }
             }
-
-            Click(window, indicator);
-            Assert.True(view.IsPageJumpVisible);
         }
         finally { window.Close(); }
     }

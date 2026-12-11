@@ -24,6 +24,7 @@ public sealed class PdfPageImage : Control
     private DocumentTabViewModel? _subscribedDocument;
     private TopLevel? _topLevel;
     private PdfPageGeometry _geometry;
+    private PaperToneFilter? _paperToneFilter;
 
     public PdfPageImage() => LayoutUpdated += OnLayoutUpdated;
 
@@ -82,6 +83,8 @@ public sealed class PdfPageImage : Control
             // Animate the small overview rather than uploading a full-size page.
             if (Document?.IsZoomAnimating != true)
                 foreach (PdfPageTile tile in Page.Tiles) DrawTile(context, tile, _geometry);
+            if (Document is { PaperTone: not PaperTone.White } document)
+                (_paperToneFilter ??= new PaperToneFilter()).Draw(context, destination, document.PaperTone);
         }
     }
 
@@ -141,6 +144,8 @@ public sealed class PdfPageImage : Control
 
     private void Unsubscribe()
     {
+        _paperToneFilter?.Dispose();
+        _paperToneFilter = null;
         if (_subscribedPage is not null) _subscribedPage.PropertyChanged -= OnPageChanged;
         if (_subscribedDocument is not null) _subscribedDocument.PropertyChanged -= OnDocumentChanged;
         _subscribedPage = null;
@@ -158,7 +163,7 @@ public sealed class PdfPageImage : Control
     {
         // Do not invalidate the page on VisualZoom's animation ticks: the
         // compositor scales the recorded page without redrawing its subtree.
-        if (e.PropertyName == nameof(DocumentTabViewModel.IsZoomAnimating)) InvalidateVisual();
+        if (e.PropertyName is nameof(DocumentTabViewModel.IsZoomAnimating) or nameof(DocumentTabViewModel.PaperTone)) InvalidateVisual();
     }
 
     private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateGeometry();

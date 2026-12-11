@@ -20,7 +20,7 @@ public sealed class PdfDocumentViewTests
         using ZoomTestHarness harness = await ZoomTestHarness.CreateAsync();
         Button zoomIn = Named<Button>(harness.View, "ZoomInButton");
         Button zoomOut = Named<Button>(harness.View, "ZoomOutButton");
-        TextBlock percentage = Named<Grid>(harness.View, "ZoomControls").Children.OfType<TextBlock>().Single();
+        TextBlock percentage = Assert.IsType<TextBlock>(Named<Button>(harness.View, "ResetZoomButton").Content);
 
         harness.SetZoomImmediately(4.75);
         Click(harness.Window, zoomIn);
@@ -105,32 +105,32 @@ public sealed class PdfDocumentViewTests
                 .Single(grid => grid.Name == "ZoomControls");
             Button zoomOut = zoomControls.Children.OfType<Button>().Single(button => button.Name == "ZoomOutButton");
             Button zoomIn = zoomControls.Children.OfType<Button>().Single(button => button.Name == "ZoomInButton");
-            TextBlock percentage = zoomControls.Children.OfType<TextBlock>().Single();
+            TextBlock percentage = Assert.IsType<TextBlock>(Named<Button>(view, "ResetZoomButton").Content);
             double[] centers = new Control[] { zoomOut, percentage, zoomIn }
                 .Select(control => control.TranslatePoint(
                     new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), zoomControls)!.Value.X)
                 .ToArray();
 
-            Assert.Equal(44, centers[1] - centers[0], precision: 1);
-            Assert.Equal(44, centers[2] - centers[1], precision: 1);
-            Assert.Equal(66, (centers[0] + centers[2]) / 2, precision: 1);
+            Assert.Equal(43, centers[1] - centers[0], precision: 1);
+            Assert.Equal(43, centers[2] - centers[1], precision: 1);
+            Assert.Equal(58, (centers[0] + centers[2]) / 2, precision: 1);
 
             Point zoomOutCenter = zoomOut.TranslatePoint(
                 new Point(zoomOut.Bounds.Width / 2, zoomOut.Bounds.Height / 2), window)!.Value;
             window.MouseMove(zoomOutCenter);
             Assert.Equal(
-                Avalonia.Media.Color.Parse("#F0F2F8"),
+                Avalonia.Media.Color.Parse("#0E0F172A"),
                 Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(zoomOut.Background).Color);
             Avalonia.Controls.Presenters.ContentPresenter zoomOutSurface = zoomOut.GetVisualChildren()
                 .OfType<Avalonia.Controls.Presenters.ContentPresenter>()
                 .Single();
             Assert.Equal(
-                Avalonia.Media.Color.Parse("#F0F2F8"),
+                Avalonia.Media.Color.Parse("#0E0F172A"),
                 Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(zoomOutSurface.Background).Color);
 
-            var minus = Assert.IsAssignableFrom<Optris.Icons.Avalonia.Icon>(zoomOut.Content);
-            Assert.Equal("fa-solid fa-minus", minus.Value);
-            Assert.Equal(11, minus.FontSize);
+            var minus = Assert.IsAssignableFrom<pdf_fluent.Controls.ReaderIcon>(zoomOut.Content);
+            Assert.Equal("Minus", minus.Kind);
+            Assert.Equal(14, minus.Width);
             Assert.NotNull(minus.Foreground);
 
             foreach (Button button in new[] { zoomOut, zoomIn })
@@ -175,7 +175,7 @@ public sealed class PdfDocumentViewTests
             var navigation = Named<Border>(view, "PageNavigation");
             Assert.True(toolbar.TranslatePoint(new Point(toolbar.Bounds.Width, 0), view)!.Value.X <= navigation.TranslatePoint(default, view)!.Value.X);
             var tocButton = Named<Avalonia.Controls.Primitives.ToggleButton>(view, "TableOfContentsButton");
-            var nextButton = Named<Button>(view, "NextPageButton");
+            var nextButton = Named<Button>(view, "MoreToolsButton");
             double leftInset = tocButton.TranslatePoint(default, view)!.Value.X;
             double rightInset = view.Bounds.Width -
                 nextButton.TranslatePoint(new Point(nextButton.Bounds.Width, 0), view)!.Value.X;
@@ -363,7 +363,7 @@ public sealed class PdfDocumentViewTests
         using var document = new DocumentTabViewModel("unused.pdf", service);
         await document.LoadAsync();
         var view = new PdfDocumentView { DataContext = document };
-        var window = new Window { Width = 1200, Height = 900, Content = view };
+        var window = new Window { Width = 1200, Height = 800, Content = view };
 
         try
         {
@@ -471,224 +471,87 @@ public sealed class PdfDocumentViewTests
     }
 
     [AvaloniaFact]
-    public async Task DisabledToolButtonsStayTransparentAndUseLightGrayLineIcons()
+    public async Task ToolbarHasNoPlaceholderActionsAndDisabledArrowsUseQuietOutlineIcons()
     {
-        using var service = new FakePdfDocumentService(pageCount: 1);
+        using var service = new FakePdfDocumentService(1);
         using var document = new DocumentTabViewModel("unused.pdf", service);
         await document.LoadAsync();
         var view = new PdfDocumentView { DataContext = document };
         var window = new Window { Width = 1200, Height = 900, Content = view };
-
         try
         {
-            window.Show();
-            window.UpdateLayout();
-
-            Assert.True(view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "SearchButton").IsEnabled);
-            foreach (string name in new[] { "AnnotationButton", "DownloadButton" })
+            window.Show(); window.UpdateLayout();
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name is "AnnotationButton" or "DownloadButton");
+            foreach (string name in new[] { "PreviousPageButton", "NextPageButton" })
             {
-                Button button = view.GetVisualDescendants().OfType<Button>()
-                    .Single(candidate => candidate.Name == name);
+                Button button = Named<Button>(view, name);
                 Assert.False(button.IsEnabled);
                 Assert.Equal(1, button.Opacity);
-                Assert.Equal(
-                    Avalonia.Media.Color.Parse("#C4C8D2"),
-                    Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(button.Foreground).Color);
-                Assert.Equal(
-                    Avalonia.Media.Colors.Transparent,
-                    Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(button.Background).Color);
-
-                var icon = Assert.IsAssignableFrom<Optris.Icons.Avalonia.Icon>(button.Content);
-                Assert.Equal(14, icon.FontSize);
-                Assert.Equal(
-                    Avalonia.Media.Color.Parse("#C4C8D2"),
-                    Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(icon.Foreground).Color);
-
-                Point center = button.TranslatePoint(
-                    new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
-                window.MouseMove(center);
-                var surface = button.GetVisualChildren()
-                    .OfType<Avalonia.Controls.Presenters.ContentPresenter>().Single();
-                Assert.Equal(
-                    Avalonia.Media.Colors.Transparent,
-                    Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(surface.Background).Color);
+                var icon = Assert.IsAssignableFrom<pdf_fluent.Controls.ReaderIcon>(button.Content);
+                Assert.Equal(Avalonia.Media.Color.Parse("#C4C8D2"), Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(icon.Foreground).Color);
+                window.MouseMove(Center(button, window));
+                var surface = Named<Avalonia.Controls.Presenters.ContentPresenter>(button, "PART_ContentPresenter");
+                Assert.Equal(Avalonia.Media.Colors.Transparent, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(surface.Background).Color);
             }
         }
-        finally
-        {
-            window.Close();
-        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]
-    public async Task MoreToolsOpensTheFavoriteActionWithTheNavigationStarIcon()
+    public async Task FavoriteLivesInToolbarAndPaperMenuHasNoInitialSelection()
     {
-        using var viewModel = new MainViewModel();
-        using var service = new FakePdfDocumentService(pageCount: 1);
+        using var service = new FakePdfDocumentService(3);
         using var document = new DocumentTabViewModel("unused.pdf", service);
         await document.LoadAsync();
-        viewModel.OpenDocuments.Add(document);
-        viewModel.SelectedDocument = document;
-        var window = new MainWindow { DataContext = viewModel };
+        var view = new PdfDocumentView { DataContext = document };
+        var window = new Window { Width = 1200, Height = 900, Content = view };
         MenuFlyout? flyout = null;
-
         try
         {
-            window.Show();
-            window.UpdateLayout();
+            window.Show(); window.UpdateLayout();
+            var favorite = Named<Button>(view, "FavoriteButton");
+            var icon = Named<pdf_fluent.Controls.ReaderIcon>(view, "FavoriteIcon");
+            Assert.False(icon.Filled);
+            document.IsFavorite = true;
+            Assert.True(icon.Filled);
+            Assert.Equal(Avalonia.Media.Color.Parse("#B78332"), Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(icon.Foreground).Color);
+            Assert.Equal("取消收藏", ToolTip.GetTip(favorite));
+            document.IsFavorite = false;
+            Assert.False(icon.Filled);
 
-            Button more = window.GetVisualDescendants().OfType<Button>()
-                .Single(button => button.Name == "MoreToolsButton");
-            Assert.True(more.IsEnabled);
-            Assert.Equal("fa-solid fa-ellipsis",
-                Assert.IsAssignableFrom<Optris.Icons.Avalonia.Icon>(more.Content).Value);
-            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), button => button.Name == "FavoriteButton");
-
-            Point center = more.TranslatePoint(new Point(more.Bounds.Width / 2, more.Bounds.Height / 2), window)!.Value;
-            window.MouseDown(center, MouseButton.Left);
-            window.MouseUp(center, MouseButton.Left);
-            window.UpdateLayout();
-
+            var more = Named<Button>(view, "MoreToolsButton");
             flyout = Assert.IsAssignableFrom<MenuFlyout>(more.Flyout);
-            Assert.True(flyout.IsOpen);
-            MenuItem favorite = flyout.Items.OfType<MenuItem>().Single();
-            MenuFlyoutPresenter presenter = favorite.GetVisualAncestors()
-                .OfType<MenuFlyoutPresenter>()
-                .Single();
-            Assert.Equal(
-                Avalonia.Media.Colors.White,
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(presenter.Background).Color);
-            Assert.Equal(new Thickness(0, 4), presenter.Padding);
-            Assert.Equal(new CornerRadius(12), presenter.CornerRadius);
+            Click(window, more);
+            var items = flyout.Items.Cast<MenuItem>().ToArray();
+            var presenter = items[0].GetVisualAncestors().OfType<MenuFlyoutPresenter>().Single();
             Assert.Equal(-1, presenter.SelectedIndex);
-            Assert.Equal(new Thickness(4, 0), favorite.Margin);
-            Assert.Equal(new Thickness(10, 9), favorite.Padding);
-            Assert.Equal(new CornerRadius(8), favorite.CornerRadius);
-            Assert.Single(favorite.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "收藏文档");
-            var menuIcon = favorite.GetVisualDescendants().OfType<Optris.Icons.Avalonia.Icon>()
-                .Single(icon => icon.Name == "FavoriteMenuIcon");
-            var navigationIcon = window.GetVisualDescendants().OfType<Optris.Icons.Avalonia.Icon>()
-                .Single(icon => icon.Name == "FavoriteNavIcon");
-            Assert.Equal("fa-regular fa-star", menuIcon.Value);
-            Assert.Equal("fa-solid fa-star", navigationIcon.Value);
+            window.UpdateLayout();
+            Assert.Equal(-1, presenter.SelectedIndex);
+            Assert.Equal(new CornerRadius(12), presenter.CornerRadius);
+            Assert.Equal(Avalonia.Media.Colors.White, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(presenter.Background).Color);
+            Assert.Equal(new Thickness(1), presenter.BorderThickness);
+            Assert.Equal(new Thickness(8, 10, 8, 12), presenter.Padding);
+            Assert.Contains(presenter.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "纸张色调");
+            Assert.Equal(new[] { "纯白", "护眼", "深色" }, items.Select(i => i.Header).ToArray());
+            Assert.All(items, item =>
+            {
+                Assert.Equal(new CornerRadius(6), item.CornerRadius);
+                Assert.Equal(new Thickness(4, 5), item.Padding);
+                Assert.Equal(new Thickness(3, 0), item.Margin);
+            });
+            window.MouseMove(Center(items[1], window));
+            var itemSurface = Named<Border>(items[1], "PART_LayoutRoot");
+            Assert.Equal(Avalonia.Media.Color.Parse("#EDE1C9"), Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(itemSurface.Background).Color);
+            Click(window, items[1]);
+            Assert.Equal(PaperTone.Sepia, document.PaperTone);
+            Assert.True(document.IsSepiaPaper);
+            Assert.False(document.IsWhitePaper);
         }
-        finally
-        {
-            flyout?.Hide();
-            window.Close();
-        }
+        finally { flyout?.Hide(); window.Close(); }
     }
 
     [AvaloniaFact]
-    public async Task PageIndicatorTogglesJumpPanelWithoutInterferingWithArrowButtons()
-    {
-        using var service = new FakePdfDocumentService(pageCount: 3);
-        using var document = new DocumentTabViewModel("unused.pdf", service);
-        await document.LoadAsync();
-        var view = new PdfDocumentView { DataContext = document };
-        var window = new Window { Width = 1200, Height = 900, Content = view };
-
-        try
-        {
-            window.Show();
-            window.UpdateLayout();
-            var jumpButton = Named<Avalonia.Controls.Primitives.ToggleButton>(view, "PageJumpButton");
-            TextBlock indicator = Named<TextBlock>(view, "PageIndicatorText");
-            TextBox input = Named<TextBox>(view, "PageJumpTextBox");
-            Button next = Named<Button>(view, "NextPageButton");
-
-            Assert.False(view.IsPageJumpVisible);
-            Click(window, next);
-            window.UpdateLayout();
-            Assert.Equal(2, document.CurrentPage);
-            Assert.False(view.IsPageJumpVisible);
-            Assert.False(jumpButton.IsChecked);
-
-            Click(window, indicator);
-            window.UpdateLayout();
-            Assert.True(jumpButton.IsChecked);
-            Assert.True(view.IsPageJumpVisible);
-            Assert.Equal("2", input.Text);
-            Assert.True(input.IsKeyboardFocusWithin);
-
-            input.RaiseEvent(new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Source = input,
-                Key = Key.Escape,
-            });
-            Assert.False(view.IsPageJumpVisible);
-            Assert.False(jumpButton.IsChecked);
-
-            Click(window, indicator);
-            Assert.True(view.IsPageJumpVisible);
-            window.MouseDown(new Point(500, 500), MouseButton.Left);
-            window.MouseUp(new Point(500, 500), MouseButton.Left);
-            Assert.False(view.IsPageJumpVisible);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    [AvaloniaFact]
-    public async Task PageJumpNavigatesByButtonAndEnterAndKeepsInvalidInputOpen()
-    {
-        using var service = new FakePdfDocumentService(pageCount: 4);
-        using var document = new DocumentTabViewModel("unused.pdf", service);
-        await document.LoadAsync();
-        var view = new PdfDocumentView { DataContext = document };
-        var window = new Window { Width = 1200, Height = 900, Content = view };
-
-        try
-        {
-            window.Show();
-            window.UpdateLayout();
-            TextBlock indicator = Named<TextBlock>(view, "PageIndicatorText");
-            TextBox input = Named<TextBox>(view, "PageJumpTextBox");
-            TextBlock error = Named<TextBlock>(view, "PageJumpError");
-
-            Click(window, indicator);
-            input.Text = "3";
-            Click(window, Named<Button>(view, "GoToPageButton"));
-            window.UpdateLayout();
-            Assert.Equal(3, document.CurrentPage);
-            Assert.False(view.IsPageJumpVisible);
-            Assert.True(view.DocumentScroller.Offset.Y > 0);
-
-            Click(window, indicator);
-            input.Text = "5";
-            input.RaiseEvent(new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Source = input,
-                Key = Key.Enter,
-            });
-            Assert.Equal(3, document.CurrentPage);
-            Assert.True(view.IsPageJumpVisible);
-            Assert.True(error.IsVisible);
-            Assert.Equal("请输入 1 到 4 之间的页码", error.Text);
-
-            input.Text = "2";
-            input.RaiseEvent(new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Source = input,
-                Key = Key.Enter,
-            });
-            window.UpdateLayout();
-            Assert.Equal(2, document.CurrentPage);
-            Assert.False(view.IsPageJumpVisible);
-        }
-        finally
-        {
-            window.Close();
-        }
-    }
-
-    [AvaloniaFact]
-    public async Task PageJumpPanelUsesTheBezierPointerAndFloatsOverThePage()
+    public async Task InlinePageInputSharesTheHeaderWithoutInterferingWithArrows()
     {
         using var service = new FakePdfDocumentService(3);
         using var document = new DocumentTabViewModel("unused.pdf", service);
@@ -698,79 +561,86 @@ public sealed class PdfDocumentViewTests
         try
         {
             window.Show(); window.UpdateLayout();
-            Click(window, Named<TextBlock>(view, "PageIndicatorText"));
-            window.UpdateLayout();
-            await Task.Delay(260);
-            window.UpdateLayout();
-            var overlay = Named<Grid>(view, "PageJumpOverlay");
-            var navigation = Named<Border>(view, "PageNavigation");
-            var panel = Named<Border>(view, "PageJumpPanel");
-            var pointer = Named<Path>(view, "PageJumpPointer");
-            var pointerFill = Named<Path>(view, "PageJumpPointerFill");
-            var tocPointer = Named<Path>(view, "TableOfContentsPointer");
-            var tocPointerFill = Named<Path>(view, "TableOfContentsPointerFill");
-            TextBlock indicator = Named<TextBlock>(view, "PageIndicatorText");
             TextBox input = Named<TextBox>(view, "PageJumpTextBox");
-            Button goToPage = Named<Button>(view, "GoToPageButton");
-            TextBlock error = Named<TextBlock>(view, "PageJumpError");
-
-            Assert.True(overlay.IsVisible);
-            Assert.Equal(navigation.Bounds.Width, overlay.Bounds.Width, precision: 1);
-            Assert.Equal(new Thickness(0, 41, 16, 0), overlay.Margin);
-            Assert.Equal(34, input.Bounds.Height);
-            Assert.Equal(input.Bounds.Height, goToPage.Bounds.Height);
-            var jumpButtonSurface = Named<Avalonia.Controls.Presenters.ContentPresenter>(goToPage, "PART_ContentPresenter");
-            Assert.Equal(Avalonia.Media.Color.Parse("#6C5CE7"),
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(jumpButtonSurface.Background).Color);
-            window.MouseMove(Center(goToPage, window));
-            Assert.Equal(Avalonia.Media.Color.Parse("#5B4BD5"),
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(jumpButtonSurface.Background).Color);
-            Assert.Equal(Avalonia.Media.Colors.White,
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(jumpButtonSurface.Foreground).Color);
-            window.MouseMove(Center(input, window));
-            Assert.Equal(Avalonia.Media.Color.Parse("#6C5CE7"),
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(jumpButtonSurface.Background).Color);
-            Assert.Equal(new CornerRadius(12), panel.CornerRadius);
-            Assert.Equal(new Thickness(1), panel.BorderThickness);
-            Assert.Equal(
-                Avalonia.Media.Colors.White,
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(panel.Background).Color);
-            Assert.Equal(
-                Avalonia.Media.Colors.White,
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(pointerFill.Fill).Color);
-            Assert.Equal(tocPointer.Data?.ToString(), pointer.Data?.ToString());
-            Assert.Equal(tocPointerFill.Data?.ToString(), pointerFill.Data?.ToString());
-            Assert.Equal(Center(indicator, window).X, Center(pointer, window).X, precision: 1);
-
-            double panelTop = panel.TranslatePoint(new Point(0, 0), view)!.Value.Y;
-            Assert.Equal(Named<Border>(view, "ReaderHeader").Bounds.Bottom + 1, panelTop, precision: 1);
-            Point pointerStartInPanel = pointer.TranslatePoint(new Point(0, 8), panel)!.Value;
-            Assert.Equal(0, pointerStartInPanel.Y, precision: 1);
-            Assert.InRange(pointerStartInPanel.X, 0, panel.Bounds.Width - 20);
-            double pointerBottom = pointer.TranslatePoint(new Point(0, pointer.Bounds.Height), view)!.Value.Y;
-            Assert.True(pointerBottom > panelTop);
-
-            input.Text = "999";
-            Click(window, goToPage);
-            window.UpdateLayout();
-            Assert.True(error.IsVisible);
-            double errorBottom = error.TranslatePoint(new Point(0, error.Bounds.Height), view)!.Value.Y;
-            double panelBottom = panel.TranslatePoint(new Point(0, panel.Bounds.Height), view)!.Value.Y;
-            Assert.Equal(panelBottom - 12, errorBottom, precision: 1);
-            input.RaiseEvent(new KeyEventArgs
-            {
-                RoutedEvent = InputElement.KeyDownEvent,
-                Source = input,
-                Key = Key.Escape,
-            });
-            window.UpdateLayout();
-            Assert.False(overlay.IsVisible);
+            Assert.Equal("1", input.Text);
+            Click(window, Named<Button>(view, "NextPageButton")); window.UpdateLayout();
+            Assert.Equal(2, document.CurrentPage);
+            Assert.Equal("2", input.Text);
+            Click(window, input);
+            input.Text = "bad";
+            input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Assert.Equal("2", input.Text);
+            Assert.False(input.IsFocused);
+            Assert.Equal(2, document.CurrentPage);
         }
         finally { window.Close(); }
     }
 
     [AvaloniaFact]
-    public async Task ReaderSearchFloatsOverThePageWithoutShrinkingTheViewport()
+    public async Task InlinePageInputNavigatesOnEnterAndExplainsInvalidValues()
+    {
+        using var service = new FakePdfDocumentService(4);
+        using var document = new DocumentTabViewModel("unused.pdf", service);
+        await document.LoadAsync();
+        var view = new PdfDocumentView { DataContext = document };
+        var window = new Window { Width = 1200, Height = 900, Content = view };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            TextBox input = Named<TextBox>(view, "PageJumpTextBox");
+            Click(window, input); input.Text = "3";
+            input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            window.UpdateLayout();
+            Assert.Equal(3, document.CurrentPage);
+            Assert.Equal("3", input.Text);
+            Assert.True(view.DocumentScroller.Offset.Y > 0);
+            foreach (string invalid in new[] { "0", "5", "-1", "abc", "", "9999999999999999999" })
+            {
+                Click(window, input); input.Text = invalid;
+                input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                Assert.Equal(3, document.CurrentPage);
+                Assert.True(Named<Border>(view, "PageInputErrorPanel").IsVisible);
+                Assert.Equal("请输入 1 到 4 之间的页码", Named<TextBlock>(view, "PageJumpError").Text);
+                Assert.True(input.IsFocused);
+            }
+            input.Text = "2";
+            input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            window.UpdateLayout();
+            Assert.Equal(2, document.CurrentPage);
+            Assert.False(Named<Border>(view, "PageInputErrorPanel").IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(9)]
+    [InlineData(100)]
+    [InlineData(12345)]
+    public async Task InlinePageInputFitsTheLargestPageNumber(int pageCount)
+    {
+        using var service = new FakePdfDocumentService(pageCount);
+        using var document = new DocumentTabViewModel("unused.pdf", service);
+        await document.LoadAsync();
+        var view = new PdfDocumentView { DataContext = document };
+        var window = new Window { Width = 900, Height = 700, Content = view };
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var input = Named<TextBox>(view, "PageJumpTextBox");
+            var total = Named<TextBlock>(view, "TotalPagesText");
+            Assert.True(input.Bounds.Width - input.Padding.Left - input.Padding.Right >= total.Bounds.Width);
+            Click(window, input); input.Text = pageCount.ToString();
+            Assert.Equal(pageCount.ToString(), input.Text);
+            Assert.True(input.Bounds.Width >= document.PageNumberTextWidth + 8);
+            var toolbar = Named<Border>(view, "ReaderToolbar");
+            var navigation = Named<Border>(view, "PageNavigation");
+            Assert.True(toolbar.TranslatePoint(new Point(toolbar.Bounds.Width, 0), view)!.Value.X <= navigation.TranslatePoint(default, view)!.Value.X);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task ReaderSearchStartsCompactAndExpandsHighlightedContextsOnRequest()
     {
         using var service = new FakePdfDocumentService(3);
         using var document = new DocumentTabViewModel("unused.pdf", service);
@@ -781,58 +651,33 @@ public sealed class PdfDocumentViewTests
         {
             window.Show(); window.UpdateLayout();
             var viewport = Named<Grid>(view, "DocumentViewport");
-            var viewportOrigin = viewport.TranslatePoint(default, view)!.Value;
-            double viewportWidth = viewport.Bounds.Width;
-            Button search = Named<Button>(view, "SearchButton");
-            Click(window, search);
-            window.UpdateLayout();
-
-            Border panel = Named<Border>(view, "SearchPanel");
+            Rect bounds = viewport.Bounds;
+            Click(window, Named<Button>(view, "SearchButton")); window.UpdateLayout();
+            var panel = Named<Border>(view, "SearchPanel");
             Assert.True(panel.IsVisible);
-            Assert.Equal(320, panel.Bounds.Width, precision: 1);
-            Assert.Equal(new CornerRadius(12), panel.CornerRadius);
-            Assert.Equal(new Thickness(1), panel.BorderThickness);
-            Assert.Equal(
-                Avalonia.Media.Colors.White,
-                Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(panel.Background).Color);
-            Assert.Equal(viewportOrigin, viewport.TranslatePoint(default, view)!.Value);
-            Assert.Equal(viewportWidth, viewport.Bounds.Width);
-            Assert.Equal(Avalonia.Layout.VerticalAlignment.Top, panel.VerticalAlignment);
-            Assert.True(panel.TranslatePoint(default, view)!.Value.X > viewportOrigin.X);
-
-            var title = Named<TextBlock>(view, "SearchPanelTitle");
-            var close = Named<Button>(view, "CloseSearchButton");
-            var closeIcon = close.GetVisualDescendants().OfType<Optris.Icons.Avalonia.Icon>().Single();
-            Assert.InRange(Math.Abs(Center(title, window).Y - Center(closeIcon, window).Y), 0, 0.5);
-            Point titlePosition = title.TranslatePoint(default, panel)!.Value;
-            Assert.InRange(Math.Abs(titlePosition.X - titlePosition.Y), 0, 1);
-            var results = Named<ListBox>(view, "SearchResultsList");
-            var status = Named<TextBlock>(view, "SearchStatusText");
-            Assert.False(results.IsVisible);
-            Assert.Equal(panel.Bounds.Height - panel.Padding.Bottom - panel.BorderThickness.Bottom,
-                status.TranslatePoint(new Point(0, status.Bounds.Height), panel)!.Value.Y, precision: 1);
-            double emptyPanelHeight = panel.Bounds.Height;
-
+            Assert.Equal(new CornerRadius(10), panel.CornerRadius);
+            Assert.Equal(bounds, viewport.Bounds);
+            double compactHeight = panel.Bounds.Height;
+            Assert.False(document.IsSearchContextVisible);
             document.SearchQuery = "text";
             await WaitUntilAsync(() => !document.IsSearching && document.SearchResults.Count == 3);
             window.UpdateLayout();
-            Assert.True(results.IsVisible);
-            Assert.True(panel.Bounds.Height > emptyPanelHeight);
-
+            Assert.Equal(compactHeight, panel.Bounds.Height);
+            Assert.NotNull(document.ActiveSearchResult);
+            Click(window, Named<Button>(view, "NextMatchButton"));
+            Assert.Equal(2, document.ActiveSearchResult!.PageNumber);
+            Click(window, Named<Avalonia.Controls.Primitives.ToggleButton>(view, "SearchContextButton"));
+            window.UpdateLayout();
+            Assert.True(panel.Bounds.Height > compactHeight);
+            var snippets = view.GetVisualDescendants().OfType<pdf_fluent.Controls.SearchContextText>().ToArray();
+            Assert.NotEmpty(snippets);
+            Assert.All(snippets, snippet => Assert.Contains(snippet.Inlines!.OfType<Avalonia.Controls.Documents.Run>(),
+                run => run.Text == "text" && run.Background is Avalonia.Media.ISolidColorBrush brush && brush.Color == Avalonia.Media.Color.Parse("#FEF08A")));
             document.SearchQuery = "no matching phrase";
             await WaitUntilAsync(() => !document.IsSearching);
-            window.UpdateLayout();
-            Assert.False(results.IsVisible);
-            Assert.Equal("未找到匹配内容", status.Text);
-            Assert.Equal(emptyPanelHeight, panel.Bounds.Height, precision: 1);
-
-            document.SearchQuery = string.Empty;
-            window.UpdateLayout();
-            Assert.False(results.IsVisible);
-            Assert.Equal(emptyPanelHeight, panel.Bounds.Height, precision: 1);
-            Click(window, close);
-            window.UpdateLayout();
-            Assert.False(panel.IsVisible);
+            Assert.Equal("未找到匹配内容", document.SearchStatus);
+            Click(window, Named<Button>(view, "CloseSearchButton"));
+            Assert.False(document.IsSearchPanelVisible);
         }
         finally { window.Close(); }
     }

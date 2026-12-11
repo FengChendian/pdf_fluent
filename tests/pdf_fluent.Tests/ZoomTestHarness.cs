@@ -44,10 +44,10 @@ internal sealed class ZoomTestHarness : IDisposable
     public Size Viewport => Zoom.InputSource.Bounds.Size;
 
     public ScrollViewer Scroller =>
-        Window.GetVisualDescendants().OfType<ScrollViewer>().First();
+        Window.GetVisualDescendants().OfType<ScrollViewer>().Single(control => control.Name == "DocumentScroller");
 
     public ItemsControl Items =>
-        Window.GetVisualDescendants().OfType<ItemsControl>().First();
+        Window.GetVisualDescendants().OfType<ItemsControl>().Single(control => control.Name == "PageItems");
 
     public PdfVirtualizingPanel Panel =>
         Window.GetVisualDescendants().OfType<PdfVirtualizingPanel>().First();

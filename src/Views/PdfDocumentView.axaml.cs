@@ -25,7 +25,6 @@ public partial class PdfDocumentView : UserControl
     private TopLevel? _topLevel;
     private IDisposable? _renderScalingTimer;
     private IDisposable? _pageIndicatorTimer;
-    private IDisposable? _tocCloseTimer;
     private DocumentTabViewModel? _observedDocument;
     private Vector? _scrollOffsetToRestore;
     private bool _deferredPageRenders;
@@ -39,10 +38,12 @@ public partial class PdfDocumentView : UserControl
         InitializeTextInteraction();
         DocumentScroller.ScrollChanged += OnDocumentScrollChanged;
         TableOfContentsButton.IsCheckedChanged += OnTableOfContentsButtonToggled;
-        TableOfContentsOverlay.Transitions = CreateReaderFlyoutTransitions();
-        PageJumpOverlay.Transitions = CreateReaderFlyoutTransitions();
+        TableOfContentsOverlay.Transitions =
+        [
+            new Avalonia.Animation.DoubleTransition { Property = WidthProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new Avalonia.Animation.Easings.CubicEaseOut() },
+            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = ReaderFlyoutAnimationDuration },
+        ];
         AddHandler(PointerWheelChangedEvent, OnPointerWheelChanged, RoutingStrategies.Tunnel);
-        AddHandler(PointerPressedEvent, OnPageJumpPointerPressed, RoutingStrategies.Tunnel);
     }
 
     private static Avalonia.Animation.Transitions CreateReaderFlyoutTransitions() =>
@@ -62,8 +63,7 @@ public partial class PdfDocumentView : UserControl
     internal PdfZoomController? ZoomController => _zoomController;
     internal TimeSpan PageIndicatorAutoHideDelay { get; set; } = TimeSpan.FromMilliseconds(800);
     internal bool IsPageIndicatorVisible => PageIndicatorOverlay.IsVisible;
-    internal bool IsTableOfContentsVisible => TableOfContentsOverlay.IsVisible;
-    internal bool IsPageJumpVisible => PageJumpOverlay.IsVisible;
+    internal bool IsTableOfContentsVisible => TableOfContentsButton.IsChecked == true;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -230,6 +230,11 @@ public partial class PdfDocumentView : UserControl
 
     private void OnZoomOutClick(object? sender, RoutedEventArgs e) => ZoomFromViewportCenter(-ZoomStep);
 
+    private void OnResetZoomClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is DocumentTabViewModel document) ZoomFromViewportCenter(1 - document.Zoom);
+    }
+
     private void ZoomFromViewportCenter(double delta)
     {
         EnsureZoomController();
@@ -269,33 +274,12 @@ public partial class PdfDocumentView : UserControl
         ScrollToPage(entry.PageIndex);
     }
 
-    private void OnPageJumpButtonToggled(object? sender, RoutedEventArgs e)
-    {
-        if (PageJumpButton.IsChecked != true)
-        {
-            PageJumpOverlay.Classes.Remove("open");
-            PageJumpOverlay.IsVisible = false;
-            return;
-        }
-
-        if (DataContext is not DocumentTabViewModel { PageCount: > 0 } document)
-        {
-            ClosePageJump();
-            return;
-        }
-
-        CloseTableOfContentsImmediately();
-        CloseHighlightPalette();
-        PageJumpTextBox.Text = document.CurrentPage.ToString();
-        PageJumpError.IsVisible = false;
-        PageJumpOverlay.IsVisible = true;
-        PageJumpOverlay.Classes.Add("open");
-        PageJumpTextBox.Focus();
-        PageJumpTextBox.SelectAll();
-    }
-
     private void OnPageJumpTextChanged(object? sender, TextChangedEventArgs e) =>
-        PageJumpError.IsVisible = false;
+        PageInputErrorPanel.IsVisible = false;
+
+    private void OnPageInputGotFocus(object? sender, RoutedEventArgs e) => PageJumpTextBox.SelectAll();
+
+    private void OnPageInputLostFocus(object? sender, RoutedEventArgs e) => ClosePageJump();
 
     private void OnPageJumpTextBoxKeyDown(object? sender, KeyEventArgs e)
     {
@@ -307,12 +291,10 @@ public partial class PdfDocumentView : UserControl
         else if (e.Key == Key.Escape)
         {
             ClosePageJump();
-            PageJumpButton.Focus();
+            DocumentScroller.Focus();
             e.Handled = true;
         }
     }
-
-    private void OnGoToPageClick(object? sender, RoutedEventArgs e) => NavigateToEnteredPage();
 
     private void NavigateToEnteredPage()
     {
@@ -321,7 +303,7 @@ public partial class PdfDocumentView : UserControl
             pageNumber < 1 || pageNumber > document.PageCount)
         {
             PageJumpError.Text = $"请输入 1 到 {document.PageCount} 之间的页码";
-            PageJumpError.IsVisible = true;
+            PageInputErrorPanel.IsVisible = true;
             PageJumpTextBox.Focus();
             PageJumpTextBox.SelectAll();
             return;
@@ -332,48 +314,27 @@ public partial class PdfDocumentView : UserControl
         DocumentScroller.Focus();
     }
 
-    private void OnPageJumpPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!PageJumpOverlay.IsVisible || e.Source is not Visual source) return;
-        if (IsWithin(source, PageJumpOverlay) || IsWithin(source, PageNavigation)) return;
-        ClosePageJump();
-    }
-
     private static bool IsWithin(Visual source, Visual ancestor) =>
         ReferenceEquals(source, ancestor) || source.GetVisualAncestors().Contains(ancestor);
 
     private void ClosePageJump()
     {
-        PageJumpButton.IsChecked = false;
-        PageJumpOverlay.Classes.Remove("open");
-        PageJumpOverlay.IsVisible = false;
-        PageJumpError.IsVisible = false;
+        if (DataContext is DocumentTabViewModel document)
+            PageJumpTextBox.SetCurrentValue(TextBox.TextProperty, document.CurrentPage.ToString());
+        PageInputErrorPanel.IsVisible = false;
     }
 
     private void OnTableOfContentsButtonToggled(object? sender, RoutedEventArgs e)
     {
-        _tocCloseTimer?.Dispose();
-        _tocCloseTimer = null;
-
         if (TableOfContentsButton.IsChecked == true)
         {
             ClosePageJump();
             CloseHighlightPalette();
-            TableOfContentsOverlay.IsVisible = true;
             TableOfContentsOverlay.Classes.Add("open");
             return;
         }
 
         TableOfContentsOverlay.Classes.Remove("open");
-        _tocCloseTimer = DispatcherTimer.RunOnce(
-            HideTableOfContentsAfterClose,
-            ReaderFlyoutAnimationDuration);
-    }
-
-    private void HideTableOfContentsAfterClose()
-    {
-        _tocCloseTimer = null;
-        if (TableOfContentsButton.IsChecked != true) TableOfContentsOverlay.IsVisible = false;
     }
 
     private void CloseTableOfContentsImmediately()
@@ -381,10 +342,7 @@ public partial class PdfDocumentView : UserControl
         if (DataContext is DocumentTabViewModel document)
             document.IsTableOfContentsOpen = false;
 
-        _tocCloseTimer?.Dispose();
-        _tocCloseTimer = null;
         TableOfContentsOverlay.Classes.Remove("open");
-        TableOfContentsOverlay.IsVisible = false;
     }
 
     private void OnFavoriteClick(object? sender, RoutedEventArgs e)

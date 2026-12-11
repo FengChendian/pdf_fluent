@@ -15,10 +15,11 @@ public sealed partial class DocumentTabViewModel
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
         if (pageIndex >= Pages.Count) throw new ArgumentOutOfRangeException(nameof(pageIndex));
+        PdfPageViewModel page = Pages[pageIndex];
         while (true)
         {
-            try { return await EnsurePageLinksAsync(Pages[pageIndex], automatic: false); }
-            catch (OperationCanceledException) when (!_disposed) { }
+            try { return await EnsurePageLinksAsync(page, automatic: false); }
+            catch (OperationCanceledException) when (IsCurrentPage(page)) { }
         }
     }
 

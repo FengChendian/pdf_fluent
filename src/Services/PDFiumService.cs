@@ -908,7 +908,8 @@ namespace pdf_fluent.Services
                             if (rects.Count > 0)
                             {
                                 result.Add(new PdfHighlight(pageIndex, rects,
-                                    Color.FromArgb((byte)a, (byte)r, (byte)g, (byte)b)));
+                                    Color.FromArgb((byte)a, (byte)r, (byte)g, (byte)b),
+                                    ReadAnnotationString(annot, "Contents"), ReadAnnotationString(annot, "T")));
                             }
                         }
                         finally
@@ -1018,6 +1019,8 @@ namespace pdf_fluent.Services
             if (annot == null) return;
             try
             {
+                SetAnnotationString(annot, "Contents", highlight.Contents);
+                SetAnnotationString(annot, "T", highlight.Author);
                 fpdf_annot.FPDFAnnotSetColor(annot,
                     FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_Color,
                     highlight.Color.R, highlight.Color.G, highlight.Color.B,

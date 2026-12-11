@@ -49,7 +49,6 @@ public partial class PdfDocumentView
         document.IsHighlightMode = true;
         HighlightButton.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
         ClosePageJump();
-        CloseTableOfContentsImmediately();
         SyncHighlightPalette();
         HighlightPaletteOverlay.IsVisible = true;
         PositionHighlightPalette();

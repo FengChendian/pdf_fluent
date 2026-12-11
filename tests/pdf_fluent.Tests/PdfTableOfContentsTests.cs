@@ -50,7 +50,7 @@ public sealed class PdfTableOfContentsTests
     }
 
     [AvaloniaFact]
-    public async Task TableOfContentsButtonTogglesAnimatedFlyoutAndCheckedBrush()
+    public async Task SidebarAnimatesItsWidthAndReservesDocumentSpace()
     {
         using var service = new FakePdfDocumentService(4);
         service.Bookmarks = CreateBookmarks();
@@ -58,120 +58,40 @@ public sealed class PdfTableOfContentsTests
         await document.LoadAsync();
         var view = new PdfDocumentView { DataContext = document };
         var window = new Window { Width = 1200, Height = 900, Content = view };
-
         try
         {
-            window.Show();
-            window.UpdateLayout();
-
-            ToggleButton button = Named<ToggleButton>(view, "TableOfContentsButton");
-            Grid flyout = Named<Grid>(view, "TableOfContentsOverlay");
-            Border toolbar = Named<Border>(view, "ReaderToolbar");
+            window.Show(); window.UpdateLayout();
+            var button = Named<ToggleButton>(view, "TableOfContentsButton");
+            var sidebar = Named<Grid>(view, "TableOfContentsOverlay");
             var viewport = Named<Grid>(view, "DocumentViewport");
-            Point viewportOrigin = viewport.TranslatePoint(default, view)!.Value;
-            double viewportWidth = viewport.Bounds.Width;
-            Assert.True(button.IsEnabled);
-            Assert.False(button.IsChecked);
+            double closedWidth = viewport.Bounds.Width;
+            Assert.Equal(0, sidebar.Bounds.Width);
             Assert.False(view.IsTableOfContentsVisible);
+            Assert.Equal(30, button.Bounds.Width);
             Assert.Equal(new CornerRadius(8), button.CornerRadius);
-            Assert.Equal(34, button.Bounds.Width);
-            Assert.Equal(button.Bounds.Height, toolbar.Bounds.Height);
-            Assert.Equal(
-                Colors.Transparent,
-                Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color);
-
             window.MouseMove(Center(button, window));
-            Assert.Equal(
-                Color.Parse("#F0F2F8"),
-                Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color);
-            ContentPresenter hoverSurface = button.GetVisualChildren()
-                .OfType<ContentPresenter>()
-                .Single();
-            Assert.Equal(
-                Color.Parse("#F0F2F8"),
-                Assert.IsAssignableFrom<ISolidColorBrush>(hoverSurface.Background).Color);
-
-            Click(window, button);
-            window.UpdateLayout();
-
+            var surface = Named<ContentPresenter>(button, "PART_ContentPresenter");
+            Assert.Equal(Color.Parse("#0E0F172A"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.Background).Color);
+            Click(window, button); window.UpdateLayout();
             Assert.True(document.IsTableOfContentsOpen);
-            Assert.True(button.IsChecked);
-            Assert.True(view.IsTableOfContentsVisible);
-            Assert.Contains("open", flyout.Classes);
-            Assert.Equal(viewportOrigin, viewport.TranslatePoint(default, view)!.Value);
-            Assert.Equal(viewportWidth, viewport.Bounds.Width);
-            Assert.Equal(
-                Color.Parse("#E8E3FF"),
-                Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color);
-            ContentPresenter buttonSurface = button.GetVisualChildren()
-                .OfType<ContentPresenter>()
-                .Single();
-            Assert.Equal(
-                Color.Parse("#E8E3FF"),
-                Assert.IsAssignableFrom<ISolidColorBrush>(buttonSurface.Background).Color);
-            Assert.Equal(
-                Color.Parse("#6C5CE7"),
-                Assert.IsAssignableFrom<ISolidColorBrush>(button.Foreground).Color);
-
-            window.MouseMove(new Point(500, 500));
-            Assert.Equal(
-                Color.Parse("#E8E3FF"),
-                Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color);
-
-            await Task.Delay(240);
-            window.UpdateLayout();
-
-            Assert.Equal(1, flyout.Opacity);
-            Assert.Equal(new Thickness(0, 41, 0, 20), flyout.Margin);
-            Assert.Equal(2, flyout.Transitions?.Count);
-            Assert.Equal(
-                TimeSpan.FromMilliseconds(180),
-                Assert.IsType<DoubleTransition>(flyout.Transitions![0]).Duration);
-            Assert.Equal(
-                TimeSpan.FromMilliseconds(180),
-                Assert.IsType<ThicknessTransition>(flyout.Transitions[1]).Duration);
-            Assert.Equal(360, flyout.MaxWidth);
-            Assert.Equal(0, flyout.TranslatePoint(new Point(0, 0), view)!.Value.X, precision: 1);
-
-            Path pointer = Named<Path>(view, "TableOfContentsPointer");
-            Path pointerFill = Named<Path>(view, "TableOfContentsPointerFill");
-            Border panel = Named<Border>(view, "TableOfContentsPanel");
-            Assert.Equal(Avalonia.Layout.VerticalAlignment.Stretch, flyout.VerticalAlignment);
-            Assert.Equal(view.Bounds.Height - 61, flyout.Bounds.Height, precision: 1);
-            double panelBottom = panel.TranslatePoint(
-                new Point(0, panel.Bounds.Height), view)!.Value.Y;
-            Assert.Equal(view.Bounds.Height - 20, panelBottom, precision: 1);
-            Assert.Equal(
-                Center(button, window).X,
-                Center(pointer, window).X,
-                precision: 1);
-            Assert.True(Center(pointer, window).Y > button.Bounds.Bottom);
-            Assert.Equal(
-                Colors.White,
-                Assert.IsAssignableFrom<ISolidColorBrush>(pointerFill.Fill).Color);
-            Point pointerStart = pointer.TranslatePoint(new Point(0, 8), view)!.Value;
-            Point panelJoin = panel.TranslatePoint(new Point(23, 0), view)!.Value;
-            Assert.Equal(panelJoin.X, pointerStart.X, precision: 1);
-            Assert.Equal(panelJoin.Y, pointerStart.Y, precision: 1);
-            Assert.True(pointer.Bounds.Bottom > panel.Bounds.Top);
-
+            Assert.True(sidebar.IsHitTestVisible);
+            Assert.Equal(Color.Parse("#160F172A"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.Background).Color);
+            await Task.Delay(280); window.UpdateLayout();
+            Assert.Equal(264, sidebar.Bounds.Width);
+            Assert.Equal(1, sidebar.Opacity);
+            Assert.Equal(closedWidth - 264, viewport.Bounds.Width);
+            Assert.Equal(264, viewport.TranslatePoint(default, view)!.Value.X);
+            Assert.Equal(48, sidebar.TranslatePoint(default, view)!.Value.Y);
+            Assert.Equal(2, sidebar.Transitions!.Count);
+            Assert.Equal(Control.WidthProperty, Assert.IsType<DoubleTransition>(sidebar.Transitions[0]).Property);
             Click(window, button);
-            Assert.False(document.IsTableOfContentsOpen);
-            Assert.False(button.IsChecked);
-            Assert.DoesNotContain("open", flyout.Classes);
-            await Task.Delay(240);
-            window.UpdateLayout();
-
-            Assert.False(view.IsTableOfContentsVisible);
-            window.MouseMove(new Point(500, 500));
-            Assert.Equal(
-                Colors.Transparent,
-                Assert.IsAssignableFrom<ISolidColorBrush>(button.Background).Color);
+            Assert.False(sidebar.IsHitTestVisible);
+            await Task.Delay(280); window.UpdateLayout();
+            Assert.Equal(0, sidebar.Bounds.Width);
+            Assert.Equal(closedWidth, viewport.Bounds.Width);
+            Assert.Empty(service.RequestedAnnotationPages);
         }
-        finally
-        {
-            window.Close();
-        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]
@@ -190,6 +110,11 @@ public sealed class PdfTableOfContentsTests
             window.UpdateLayout();
             Click(window, Named<ToggleButton>(view, "TableOfContentsButton"));
             window.UpdateLayout();
+            await WaitUntilAsync(() =>
+            {
+                window.UpdateLayout();
+                return Named<Grid>(view, "TableOfContentsOverlay").Bounds.Width == 264;
+            });
 
             TocEntryViewModel chapter = document.VisibleTocEntries[0];
             ToggleButton chapterExpander = ExpanderFor(view, chapter);
@@ -286,6 +211,11 @@ public sealed class PdfTableOfContentsTests
             window.UpdateLayout();
             Click(window, Named<ToggleButton>(view, "TableOfContentsButton"));
             window.UpdateLayout();
+            await WaitUntilAsync(() =>
+            {
+                window.UpdateLayout();
+                return Named<Grid>(view, "TableOfContentsOverlay").Bounds.Width == 264;
+            });
 
             Button singleLine = TitleButtonFor(view, document.VisibleTocEntries[0]);
             Button multiLine = TitleButtonFor(view, document.VisibleTocEntries[1]);
@@ -293,8 +223,8 @@ public sealed class PdfTableOfContentsTests
             var multiText = Assert.IsType<TextBlock>(multiLine.Content);
 
             Assert.Equal(18, singleText.Bounds.Height, precision: 1);
-            Assert.Equal(36, multiText.Bounds.Height, precision: 1);
-            Assert.Equal(singleLine.Bounds.Height + 18, multiLine.Bounds.Height, precision: 1);
+            Assert.True(multiText.Bounds.Height >= 36);
+            Assert.Equal(singleLine.Bounds.Height + multiText.Bounds.Height - singleText.Bounds.Height, multiLine.Bounds.Height, precision: 1);
             foreach (Button item in new[] { singleLine, multiLine })
             {
                 Assert.Equal(new Thickness(7, 8), item.Padding);
@@ -330,9 +260,9 @@ public sealed class PdfTableOfContentsTests
             ToggleButton button = Named<ToggleButton>(view, "TableOfContentsButton");
             Assert.False(document.HasTableOfContents);
             Assert.True(button.IsEnabled);
-            var icon = Assert.IsAssignableFrom<Optris.Icons.Avalonia.Icon>(button.Content);
+            var icon = Assert.IsAssignableFrom<pdf_fluent.Controls.ReaderIcon>(button.Content);
             Assert.Equal(
-                Color.Parse("#666D80"),
+                Color.Parse("#52525B"),
                 Assert.IsAssignableFrom<ISolidColorBrush>(icon.Foreground).Color);
             Assert.Equal(
                 Colors.Transparent,

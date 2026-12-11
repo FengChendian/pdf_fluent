@@ -36,8 +36,8 @@ public sealed class PdfVirtualizationMemoryTests
             window.Show();
             window.UpdateLayout();
 
-            var scrollViewer = window.GetVisualDescendants().OfType<ScrollViewer>().First();
-            var itemsControl = window.GetVisualDescendants().OfType<ItemsControl>().First();
+            var scrollViewer = Named<ScrollViewer>(window, "DocumentScroller");
+            var itemsControl = Named<ItemsControl>(window, "PageItems");
             double maxOffset = Math.Max(0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height);
 
             for (double target = 0; ; target += 700)
@@ -97,8 +97,8 @@ public sealed class PdfVirtualizationMemoryTests
             window.Show();
             window.UpdateLayout();
 
-            var scrollViewer = window.GetVisualDescendants().OfType<ScrollViewer>().First();
-            var itemsControl = window.GetVisualDescendants().OfType<ItemsControl>().First();
+            var scrollViewer = Named<ScrollViewer>(window, "DocumentScroller");
+            var itemsControl = Named<ItemsControl>(window, "PageItems");
 
             for (double target = 0; ; target += 1400)
             {

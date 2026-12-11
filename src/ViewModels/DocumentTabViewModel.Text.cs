@@ -28,14 +28,15 @@ public sealed partial class DocumentTabViewModel
         if (_disposed) throw new ObjectDisposedException(nameof(DocumentTabViewModel));
         if (pageIndex < 0 || pageIndex >= Pages.Count)
             throw new ArgumentOutOfRangeException(nameof(pageIndex));
+        PdfPageViewModel page = Pages[pageIndex];
 
         while (true)
         {
             try
             {
-                return await EnsurePageTextAsync(Pages[pageIndex], automatic: false);
+                return await EnsurePageTextAsync(page, automatic: false);
             }
-            catch (OperationCanceledException) when (!_disposed)
+            catch (OperationCanceledException) when (IsCurrentPage(page))
             {
             }
         }

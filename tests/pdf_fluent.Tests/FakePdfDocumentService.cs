@@ -97,6 +97,7 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
     }
 
     public Task TextLoadStarted => _textLoadStarted.Task;
+    public Action<int>? BeforeTextLoad { get; set; }
     public int TextLoadCancellationCount => Volatile.Read(ref _textLoadCancellationCount);
 
     public (double Width, double Height)[] GetPageSizes(string filePath) =>
@@ -166,6 +167,7 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_textPages) _textPages.Add(pageNumber);
+        BeforeTextLoad?.Invoke(pageNumber);
         _textLoadStarted.TrySetResult();
         try
         {
@@ -190,6 +192,18 @@ internal sealed class FakePdfDocumentService : IPdfDocumentService, IDisposable
     }
 
     public List<PdfHighlight> InitialHighlights { get; } = [];
+    public Dictionary<int, IReadOnlyList<PdfAnnotation>> AnnotationPages { get; } = [];
+    private readonly List<int> _requestedAnnotationPages = [];
+    public int[] RequestedAnnotationPages { get { lock (_requestedAnnotationPages) return _requestedAnnotationPages.ToArray(); } }
+    public Func<int, CancellationToken, IReadOnlyList<PdfAnnotation>>? AnnotationLoader { get; set; }
+
+    public IReadOnlyList<PdfAnnotation> GetPageAnnotations(string filePath, int pageNumber,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_requestedAnnotationPages) _requestedAnnotationPages.Add(pageNumber);
+        return AnnotationLoader?.Invoke(pageNumber, cancellationToken) ?? AnnotationPages.GetValueOrDefault(pageNumber) ?? [];
+    }
     public int SaveCallCount { get; private set; }
     public Action? BeforeSaveHighlights { get; set; }
     public List<int> LoadedHighlightPages { get; } = [];

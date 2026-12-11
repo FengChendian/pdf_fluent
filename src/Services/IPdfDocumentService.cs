@@ -35,6 +35,9 @@ public interface IPdfDocumentService
 
     List<PdfHighlight> LoadHighlights(string filePath, int pageNumber);
 
+    IReadOnlyList<PdfAnnotation> GetPageAnnotations(string filePath, int pageNumber,
+        CancellationToken cancellationToken = default);
+
     void SaveHighlightsToTemp(
         string filePath,
         IReadOnlyList<PdfHighlight> highlights,

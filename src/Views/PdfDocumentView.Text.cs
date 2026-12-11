@@ -62,6 +62,7 @@ public partial class PdfDocumentView
         _linkHover = null;
         if (_textDocument is not null)
         {
+            _textDocument.SetReaderToolsActive(false);
             _textDocument.SearchResultNavigationRequested -= NavigateToSearchResult;
             _textDocument.PageLinksLoaded -= OnPageLinksLoaded;
             _textDocument.PropertyChanged -= OnHighlightDocumentChanged;
@@ -69,6 +70,7 @@ public partial class PdfDocumentView
         _textDocument = document;
         if (_textDocument is not null)
         {
+            _textDocument.SetReaderToolsActive(true);
             _textDocument.SearchResultNavigationRequested += NavigateToSearchResult;
             _textDocument.PageLinksLoaded += OnPageLinksLoaded;
             _textDocument.PropertyChanged += OnHighlightDocumentChanged;
@@ -466,6 +468,12 @@ public partial class PdfDocumentView
     private void OnSearchClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not DocumentTabViewModel document) return;
+        if (document.IsSearchPanelVisible)
+        {
+            document.HideSearch();
+            DocumentScroller.Focus();
+            return;
+        }
         document.ShowSearch();
         SearchTextBox.Focus();
     }
@@ -479,7 +487,8 @@ public partial class PdfDocumentView
     private void OnSearchResultSelected(object? sender, SelectionChangedEventArgs e)
     {
         if (DataContext is DocumentTabViewModel document &&
-            SearchResultsList.SelectedItem is PdfSearchResult result)
+            SearchResultsList.SelectedItem is PdfSearchResult result &&
+            !ReferenceEquals(result, document.ActiveSearchResult) && document.SearchResults.Contains(result))
         {
             document.GoToSearchResult(result);
         }

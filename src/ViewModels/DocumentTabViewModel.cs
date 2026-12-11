@@ -95,6 +95,11 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         _highlightPaletteSettings = highlightPaletteSettings ?? new HighlightPaletteSettings(null);
         _highlightPaletteSettings.Changed += OnHighlightPaletteSettingsChanged;
         _savedScrollLayoutVersion = savedScrollLayoutVersion;
+        Highlights.CollectionChanged += (_, e) =>
+        {
+            var affected = (e.NewItems?.Cast<PdfHighlight>() ?? []).Concat(e.OldItems?.Cast<PdfHighlight>() ?? []);
+            foreach (int pageIndex in affected.Select(h => h.PageIndex).Distinct()) RefreshAnnotationPage(pageIndex);
+        };
         if (readingPosition is { IsValid: true })
         {
             _zoom = Math.Clamp(readingPosition.Zoom, MinZoom, MaxZoom);
@@ -198,8 +203,10 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         _loadInProgress = true;
         IsLoading = true;
         ErrorMessage = null;
+        ResetSearchResults();
         ClearPages();
         ResetHighlights();
+        ResetAnnotations();
         ResetTableOfContents();
         StartupTrace.Mark($"DocumentTabViewModel.LoadAsync.enter ({Path.GetFileName(FilePath)})");
 
@@ -229,6 +236,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         {
             _loadInProgress = false;
             IsLoading = false;
+            if (IsSearchPanelVisible) ResumeSearch();
             StartupTrace.Mark("DocumentTabViewModel.LoadAsync.exit");
         }
     }
@@ -736,6 +744,10 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     private void ClearPages()
     {
         StopRendering();
+        foreach (TextLoadRequest request in _textLoadTasks.Values.ToArray()) request.Cancellation.Cancel();
+        _textLoadTasks.Clear();
+        foreach (LinkLoadRequest request in _linkLoadTasks.Values.ToArray()) request.Cancellation.Cancel();
+        _linkLoadTasks.Clear();
         ClearBitmaps();
         Pages = [];
         PageCount = 0;
@@ -747,7 +759,8 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         _disposed = true;
         ResetDocumentUndoHistory();
         _highlightPaletteSettings.Changed -= OnHighlightPaletteSettingsChanged;
-        _searchCancellation?.Cancel();
+        PauseSearch();
+        ResetAnnotations();
         ClearPages();
         _workerCancellation.Cancel();
         _renderSignal.Release();

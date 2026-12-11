@@ -30,7 +30,7 @@ public sealed class PdfHighlightPaletteTests
     [InlineData(1201, 1.25)]
     [InlineData(900, 1.5)]
     [InlineData(1201, 2)]
-    public async Task ReaderFlyoutsHaveTheSameOneDipHeaderGapAndSurfaceStyle(int width, double scaling)
+    public async Task HighlightPaletteKeepsItsHeaderAnchorAtEveryDpiAndSidebarUsesDocumentSpace(int width, double scaling)
     {
         using var reader = await Reader.Create(width);
         object impl = reader.Window.PlatformImpl!;
@@ -55,7 +55,7 @@ public sealed class PdfHighlightPaletteTests
             // Preserve the original anchor-gap check at 100% DPI; fractional DPI
             // rounds the centered toolbar separately from the flyout surface.
             if (scaling == 1)
-                Assert.Equal(1, gap, precision: 1);
+                Assert.Equal(3, gap, precision: 1);
             // The pointer and panel share the header-based placement at every DPI.
             Assert.InRange(Math.Abs(pointerTop - (headerBottom - 7)) * scaling, 0, 0.501);
             Assert.Equal(pointerTop, overlay.TranslatePoint(default, view)!.Value.Y, 6);
@@ -74,37 +74,11 @@ public sealed class PdfHighlightPaletteTests
         Assert.InRange(Math.Abs(Center(view.HighlightButton, view).X - Center(palettePointer, view).X),
             0, 0.501 / scaling);
 
-        Click(reader.Window, Named<TextBlock>(view, "PageIndicatorText"));
-        await Task.Delay(260);
-        reader.Window.UpdateLayout();
-        var jump = Named<Border>(view, "PageJumpPanel");
-        double jumpGap = jump.TranslatePoint(default, view)!.Value.Y - headerBottom;
-        double jumpAnchorGap = AssertFlyoutPlacement("PageJumpOverlay", "PageJumpPanel",
-            "PageJumpPointer", Named<Border>(view, "PageNavigation"));
-        if (scaling == 1)
-            Assert.Equal(paletteAnchorGap, jumpAnchorGap, precision: 1);
-        Assert.Equal(jumpGap, paletteGap, 6);
-        // Layout rounding can move the one-DIP gap by half a physical pixel.
-        Assert.InRange(Math.Abs(jumpGap - 1) * scaling, 0, 0.501);
-
         Click(reader.Window, Named<Avalonia.Controls.Primitives.ToggleButton>(view, "TableOfContentsButton"));
-        await Task.Delay(260);
-        reader.Window.UpdateLayout();
-        var toc = Named<Border>(view, "TableOfContentsPanel");
-        AssertFlyoutPlacement("TableOfContentsOverlay", "TableOfContentsPanel", "TableOfContentsPointer",
-            Named<Avalonia.Controls.Primitives.ToggleButton>(view, "TableOfContentsButton"));
-        Assert.Equal(jumpGap, toc.TranslatePoint(default, view)!.Value.Y - headerBottom, 6);
-        Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(jump.Background).Color,
-            Assert.IsAssignableFrom<ISolidColorBrush>(palette.Background).Color);
-        Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(jump.BorderBrush).Color,
-            Assert.IsAssignableFrom<ISolidColorBrush>(palette.BorderBrush).Color);
-        Assert.Equal(jump.BorderThickness, palette.BorderThickness);
-        Assert.Equal(jump.CornerRadius, palette.CornerRadius);
-        Assert.Equal(jump.BoxShadow, palette.BoxShadow);
-        var jumpPointer = Named<Path>(view, "PageJumpPointer");
-        Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(jumpPointer.Stroke).Color,
-            Assert.IsAssignableFrom<ISolidColorBrush>(palettePointer.Stroke).Color);
-        Assert.Equal(jumpPointer.StrokeThickness, palettePointer.StrokeThickness);
+        await Task.Delay(280); reader.Window.UpdateLayout();
+        Assert.True(view.IsTableOfContentsVisible);
+        Assert.Equal(264, Named<Grid>(view, "TableOfContentsOverlay").Bounds.Width);
+        Assert.False(Named<Grid>(view, "HighlightPaletteOverlay").IsVisible);
     }
 
     [AvaloniaTheory]
@@ -137,8 +111,8 @@ public sealed class PdfHighlightPaletteTests
         Assert.False(reader.Document.IsHighlightMode);
         var surface = Named<ContentPresenter>(reader.View.HighlightButton, "PART_ContentPresenter");
         Assert.Equal(Colors.Transparent, Assert.IsAssignableFrom<ISolidColorBrush>(surface.Background).Color);
-        Assert.Equal(Color.Parse("#666D80"), Assert.IsAssignableFrom<ISolidColorBrush>(
-            Named<Optris.Icons.Avalonia.Icon>(reader.View, "HighlightToolIcon").Foreground).Color);
+        Assert.Equal(Color.Parse("#52525B"), Assert.IsAssignableFrom<ISolidColorBrush>(
+            Named<ReaderIcon>(reader.View, "HighlightToolIcon").Foreground).Color);
     }
 
     [AvaloniaTheory]
@@ -179,7 +153,7 @@ public sealed class PdfHighlightPaletteTests
 
         window.MouseMove(Center(swatches[0], window));
         var presenter = Named<ContentPresenter>(swatches[0], "PART_ContentPresenter");
-        Assert.Equal(Color.Parse("#F0F2F8"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
+        Assert.Equal(Color.Parse("#0E0F172A"), Assert.IsAssignableFrom<ISolidColorBrush>(presenter.Background).Color);
         Assert.Contains("selected", Named<Button>(view, "HighlightYellowSwatch").Classes);
         var selectedSurface = Named<ContentPresenter>(Named<Button>(view, "HighlightYellowSwatch"), "PART_ContentPresenter");
         Assert.Equal(new CornerRadius(8), selectedSurface.CornerRadius);
@@ -292,7 +266,7 @@ public sealed class PdfHighlightPaletteTests
         var target = Named<Control>(view, clickTarget);
         window.MouseMove(Center(target, window));
         Assert.True(capsule.IsPointerOver);
-        Assert.Equal(Color.Parse("#F0F2F8"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.Background).Color);
+        Assert.Equal(Color.Parse("#0E0F172A"), Assert.IsAssignableFrom<ISolidColorBrush>(surface.Background).Color);
         Click(window, target);
         window.UpdateLayout();
         Assert.True(panel.IsVisible);
@@ -604,14 +578,14 @@ public sealed class PdfHighlightPaletteTests
         var view = reader.View;
         Click(reader.Window, view.HighlightButton);
         reader.Window.UpdateLayout();
-        Click(reader.Window, Named<TextBlock>(view, "PageIndicatorText"));
+        Click(reader.Window, Named<TextBox>(view, "PageJumpTextBox"));
         Assert.False(Named<Grid>(view, "HighlightPaletteOverlay").IsVisible);
-        Assert.True(view.IsPageJumpVisible);
+        Assert.True(Named<TextBox>(view, "PageJumpTextBox").IsFocused);
         Click(reader.Window, view.HighlightButton);
         Assert.False(reader.Document.IsHighlightMode);
         Assert.False(Named<Grid>(view, "HighlightPaletteOverlay").IsVisible);
         Click(reader.Window, view.HighlightButton);
-        Assert.False(view.IsPageJumpVisible);
+        Assert.False(Named<TextBox>(view, "PageJumpTextBox").IsFocused);
         using var service = new FakePdfDocumentService(1);
         using var other = new DocumentTabViewModel("other.pdf", service);
         await other.LoadAsync();
@@ -627,7 +601,7 @@ public sealed class PdfHighlightPaletteTests
             Assert.IsAssignableFrom<ISolidColorBrush>(reader.View.HighlightButton.Background).Color);
         var surface = Named<ContentPresenter>(reader.View.HighlightButton, "PART_ContentPresenter");
         Color background = Assert.IsAssignableFrom<ISolidColorBrush>(surface.Background).Color;
-        var icon = Named<Optris.Icons.Avalonia.Icon>(reader.View, "HighlightToolIcon");
+        var icon = Named<ReaderIcon>(reader.View, "HighlightToolIcon");
         Color foreground = Assert.IsAssignableFrom<ISolidColorBrush>(icon.Foreground).Color;
         Assert.Equal(document.HighlightColor, background);
         Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(document.HighlightButtonForeground).Color, foreground);
@@ -639,7 +613,7 @@ public sealed class PdfHighlightPaletteTests
     private static void AssertToolbarIconAlignment(PdfDocumentView view)
     {
         var penIcon = Named<Control>(view, "HighlightToolIcon");
-        foreach (string name in new[] { "SearchButton", "AnnotationButton" })
+        foreach (string name in new[] { "SearchButton", "FavoriteButton" })
         {
             var button = Named<Button>(view, name);
             var icon = Assert.IsAssignableFrom<Control>(button.Content);

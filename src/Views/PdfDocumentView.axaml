@@ -11,29 +11,129 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://pdf_fluent/Themes/WorkspaceResources.axaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Keep the shared menu surface, with the HTML's three paper samples in one row. -->
+            <ControlTheme x:Key="PaperToneMenuPresenterTheme" TargetType="MenuFlyoutPresenter"
+                          BasedOn="{StaticResource MoreActionsMenuPresenterTheme}">
+                <Setter Property="Width" Value="232" />
+                <Setter Property="Padding" Value="8,10,8,12" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                            <StackPanel>
+                                <TextBlock Text="纸张色调" FontSize="11" FontWeight="SemiBold" Foreground="#8E929B" Margin="5,0,5,10" />
+                                <ItemsPresenter x:Name="PART_ItemsPresenter">
+                                    <ItemsPresenter.ItemsPanel>
+                                        <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+                                    </ItemsPresenter.ItemsPanel>
+                                </ItemsPresenter>
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+            <ControlTheme x:Key="PaperToneMenuItemTheme" TargetType="MenuItem"
+                          BasedOn="{StaticResource MoreActionsMenuItemTheme}">
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Margin" Value="3,0" />
+                <Setter Property="Padding" Value="4,5" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="#1F000000" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border x:Name="PART_LayoutRoot" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <ContentPresenter x:Name="PART_HeaderPresenter" Content="{TemplateBinding Header}"
+                                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                                <Path x:Name="PaperToneSelectedMark" Data="M 0,3 L 2.5,5.5 L 7,0" Width="7" Height="6"
+                                      HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-1,0"
+                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.25" StrokeLineCap="Round"
+                                      IsVisible="{Binding $parent[MenuItem].IsChecked}" IsHitTestVisible="False" />
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^.white, ^.white:pointerover, ^.white:selected">
+                    <Setter Property="Background" Value="#FFFFFF" />
+                    <Setter Property="Foreground" Value="#18181B" />
+                </Style>
+                <Style Selector="^.sepia, ^.sepia:pointerover, ^.sepia:selected">
+                    <Setter Property="Background" Value="#FBF8F1" />
+                    <Setter Property="Foreground" Value="#2C261E" />
+                </Style>
+                <Style Selector="^.dark, ^.dark:pointerover, ^.dark:selected">
+                    <Setter Property="Background" Value="#26282D" />
+                    <Setter Property="Foreground" Value="#E4E4E7" />
+                    <Setter Property="BorderBrush" Value="#26FFFFFF" />
+                </Style>
+                <Style Selector="^.current">
+                    <Setter Property="BorderThickness" Value="2" />
+                </Style>
+                <Style Selector="^.white.current">
+                    <Setter Property="Background" Value="#F5F6F8" />
+                    <Setter Property="BorderBrush" Value="#737B8B" />
+                </Style>
+                <Style Selector="^.sepia.current">
+                    <Setter Property="Background" Value="#F4EBD8" />
+                    <Setter Property="BorderBrush" Value="#A88B58" />
+                </Style>
+                <Style Selector="^.dark.current">
+                    <Setter Property="Background" Value="#343A44" />
+                    <Setter Property="BorderBrush" Value="#C3CDD9" />
+                </Style>
+                <Style Selector="^.white:pointerover, ^.white:selected">
+                    <Setter Property="Background" Value="#E9ECF1" />
+                    <Setter Property="BorderBrush" Value="#9DA5B2" />
+                </Style>
+                <Style Selector="^.sepia:pointerover, ^.sepia:selected">
+                    <Setter Property="Background" Value="#EDE1C9" />
+                    <Setter Property="BorderBrush" Value="#B4996A" />
+                </Style>
+                <Style Selector="^.dark:pointerover, ^.dark:selected">
+                    <Setter Property="Background" Value="#414854" />
+                    <Setter Property="BorderBrush" Value="#9DA9BB" />
+                </Style>
+                <Style Selector="^.white.current:pointerover, ^.white.current:selected">
+                    <Setter Property="Background" Value="#E5E9EF" />
+                    <Setter Property="BorderBrush" Value="#737B8B" />
+                </Style>
+                <Style Selector="^.sepia.current:pointerover, ^.sepia.current:selected">
+                    <Setter Property="Background" Value="#E6D5B5" />
+                    <Setter Property="BorderBrush" Value="#A88B58" />
+                </Style>
+                <Style Selector="^.dark.current:pointerover, ^.dark.current:selected">
+                    <Setter Property="Background" Value="#4C5665" />
+                    <Setter Property="BorderBrush" Value="#C3CDD9" />
+                </Style>
+                <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+                    <Setter Property="Background" Value="{Binding $parent[MenuItem].Background}" />
+                </Style>
+            </ControlTheme>
         </ResourceDictionary>
     </UserControl.Resources>
     <UserControl.Styles>
-        <!-- The reader header is a single 34-DIP row: page navigation, table of contents and
-             every tool button share it, so the flyout tails sit the same distance below each
-             anchor. Keep 34 here rather than reintroducing a second control height. -->
+        <!-- Compact outline tools. Override the Fluent template surface as well as the button. -->
         <Style Selector="Button.tool-button">
-            <Setter Property="Width" Value="34" />
-            <Setter Property="Height" Value="34" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Foreground" Value="#666D80" />
+            <Setter Property="Foreground" Value="#52525B" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="Button.tool-button:pointerover">
-            <Setter Property="Background" Value="#F0F2F8" />
+            <Setter Property="Background" Value="#0E0F172A" />
         </Style>
         <Style Selector="Button.tool-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#F0F2F8" />
+            <Setter Property="Background" Value="#0E0F172A" />
         </Style>
         <Style Selector="Button.tool-button:disabled">
             <Setter Property="Background" Value="Transparent" />
@@ -45,22 +145,22 @@
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="ToggleButton.tool-button">
-            <Setter Property="Width" Value="34" />
-            <Setter Property="Height" Value="34" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Foreground" Value="#666D80" />
+            <Setter Property="Foreground" Value="#52525B" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style Selector="ToggleButton.tool-button:pointerover">
-            <Setter Property="Background" Value="#F0F2F8" />
+            <Setter Property="Background" Value="#0E0F172A" />
         </Style>
         <Style Selector="ToggleButton.tool-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#F0F2F8" />
+            <Setter Property="Background" Value="#0E0F172A" />
         </Style>
         <Style Selector="ToggleButton.tool-button:disabled">
             <Setter Property="Background" Value="Transparent" />
@@ -72,11 +172,11 @@
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="ToggleButton.tool-button:checked">
-            <Setter Property="Background" Value="#E8E3FF" />
-            <Setter Property="Foreground" Value="#6C5CE7" />
+            <Setter Property="Background" Value="#160F172A" />
+            <Setter Property="Foreground" Value="#18181B" />
         </Style>
         <Style Selector="ToggleButton.tool-button:checked /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#E8E3FF" />
+            <Setter Property="Background" Value="#160F172A" />
         </Style>
         <Style Selector="ToggleButton.highlight-button:checked">
             <Setter Property="Background" Value="{Binding HighlightButtonBackground}" />
@@ -94,71 +194,105 @@
             <Setter Property="Background" Value="{Binding $parent[ToggleButton].Background}" />
             <Setter Property="Foreground" Value="{Binding $parent[ToggleButton].Foreground}" />
         </Style>
-        <Style Selector="ToggleButton.page-jump-button">
-            <Setter Property="Height" Value="34" />
-            <Setter Property="Padding" Value="0" />
+        <Style Selector="TextBox.inline-page-input">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="#0E0F172A" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#18181B" />
+        </Style>
+        <Style Selector="TextBox.inline-page-input /template/ Border#PART_BorderElement,
+                         TextBox.inline-page-input:pointerover /template/ Border#PART_BorderElement,
+                         TextBox.inline-page-input:focus /template/ Border#PART_BorderElement,
+                         TextBox.inline-page-input:focus-within /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#0E0F172A" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.favorite-button.saved">
+            <Setter Property="Foreground" Value="#B78332" />
+        </Style>
+        <Style Selector="Grid.reader-sidebar">
+            <Setter Property="Width" Value="0" />
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Grid.reader-sidebar.open">
+            <Setter Property="Width" Value="264" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="ToggleButton.sidebar-segment">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="8,4" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#52525B" />
         </Style>
-        <Style Selector="ToggleButton.page-jump-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#F0F2F8" />
-            <Setter Property="CornerRadius" Value="8" />
+        <Style Selector="ToggleButton.sidebar-segment:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="#18181B" />
         </Style>
-        <Style Selector="ToggleButton.page-jump-button:checked /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#F0EDFF" />
-            <Setter Property="CornerRadius" Value="8" />
+        <Style Selector="ToggleButton.sidebar-segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#0E0F172A" />
         </Style>
-        <Style Selector="Button.page-jump-submit">
-            <Setter Property="Background" Value="#6C5CE7" />
+        <Style Selector="ToggleButton.sidebar-segment:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="White" />
         </Style>
-        <Style Selector="Button.page-jump-submit:pointerover">
-            <Setter Property="Background" Value="#5B4BD5" />
+        <Style Selector="Button.find-button, ToggleButton.find-button">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
-        <Style Selector="Button.page-jump-submit:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#5B4BD5" />
-            <Setter Property="Foreground" Value="White" />
+        <Style Selector="ToggleButton.case-sensitive-button">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter" />
         </Style>
-        <Style Selector="TextBox.page-jump-input:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="BorderBrush" Value="#DDE2EC" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style Selector="ToggleButton.find-button:pointerover">
+            <Setter Property="Foreground" Value="#18181B" />
         </Style>
-        <Style Selector="TextBox.page-jump-input:focus /template/ Border#PART_BorderElement">
-            <Setter Property="BorderBrush" Value="#DDE2EC" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style Selector="ToggleButton.find-button /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{Binding $parent[ToggleButton].Foreground}" />
+        </Style>
+        <Style Selector="ToggleButton.find-button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#0E0F172A" />
+            <Setter Property="Foreground" Value="#18181B" />
+        </Style>
+        <Style Selector="ToggleButton.find-button:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#160F172A" />
+            <Setter Property="Foreground" Value="#18181B" />
+        </Style>
+        <Style Selector="ToggleButton.find-button:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#160F172A" />
+            <Setter Property="Foreground" Value="#18181B" />
+        </Style>
+        <Style Selector="ToggleButton.find-button:checked:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#160F172A" />
+            <Setter Property="Foreground" Value="#18181B" />
+        </Style>
+        <Style Selector="TextBox.find-input /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
         <Style Selector="Border.page-surface">
             <Setter Property="BoxShadow" Value="0 4 22 0 #14000000" />
         </Style>
-        <Style Selector="Border.reader-pill">
-            <Setter Property="Background" Value="#FFFFFF" />
-            <Setter Property="BorderBrush" Value="#DDE2EC" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="BoxShadow" Value="0 4 18 0 #14000000" />
-        </Style>
         <Style Selector="Border.page-navigation">
             <Setter Property="Background" Value="{DynamicResource WorkspaceSurfaceBrush}" />
             <Setter Property="CornerRadius" Value="8" />
-        </Style>
-        <!-- Keep all three flyouts one DIP below the header: 41 + 8 - 48 = 1.
-             Closed margins retain the same eight-DIP opening animation. -->
-        <Style Selector="Grid.toc-flyout">
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="Margin" Value="0,33,0,20" />
-        </Style>
-        <Style Selector="Grid.toc-flyout.open">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="Margin" Value="0,41,0,20" />
-        </Style>
-        <Style Selector="Grid.page-jump-flyout">
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="Margin" Value="0,33,16,0" />
-        </Style>
-        <Style Selector="Grid.page-jump-flyout.open">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="Margin" Value="0,41,16,0" />
         </Style>
         <Style Selector="Grid.highlight-flyout">
             <Setter Property="Opacity" Value="0" />
@@ -230,7 +364,7 @@
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
         </Style>
         <Style Selector="Button.highlight-swatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#F0F2F8" />
+            <Setter Property="Background" Value="#0E0F172A" />
         </Style>
         <Style Selector="Button.highlight-swatch.selected">
             <Setter Property="BorderBrush" Value="#8B7ED8" />
@@ -272,130 +406,86 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*" Background="{DynamicResource WorkspaceCanvasBrush}" ClipToBounds="True">
-        <Border x:Name="ReaderHeader" MinHeight="48" Padding="16,4" Background="{DynamicResource WorkspaceSurfaceBrush}"
-                BorderBrush="{DynamicResource WorkspaceBorderBrush}" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
-                <ToggleButton x:Name="TableOfContentsButton" Classes="tool-button"
-                              Width="34" Height="34"
-                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0"
-                              CornerRadius="8"
-                              IsVisible="{Binding IsLoaded}"
-                              IsChecked="{Binding IsTableOfContentsOpen}"
-                              ToolTip.Tip="目录">
-                    <i:Icon Value="fa-solid fa-list-ul" FontSize="14"
-                            Foreground="{Binding $parent[ToggleButton].Foreground}" />
-                </ToggleButton>
-
-                <Border x:Name="ReaderToolbar" Grid.Column="1" Padding="0"
-                        Background="Transparent"
-                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0"
-                        IsVisible="{Binding IsLoaded}">
-                    <StackPanel Orientation="Horizontal" Spacing="5" Height="34">
-                        <!-- This row must stay an even width. The header centres it between two
-                             equal star columns, so an odd width gets rounded onto a half DIP and
-                             the toolbar drifts 0.5 DIP off the page centre. The extra DIP sits on
-                             the label group's left inset (3 instead of 2). -->
-                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="3,0,7,0">
-                            <Border Background="#F0EDFF" CornerRadius="7" Padding="7,4">
-                                <TextBlock Text="PDF" FontSize="10" FontWeight="Bold" Foreground="#6C5CE7" />
-                            </Border>
-                            <TextBlock Text="{Binding PageCount, StringFormat='{}{0} 页'}"
-                                       FontSize="12" Foreground="#858B9A" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <Border Width="1" Height="20" Background="#ECECF2" VerticalAlignment="Center" Margin="3,0" />
-
-                        <Grid x:Name="ZoomControls" Width="132" Height="34" ColumnDefinitions="44,44,44" VerticalAlignment="Center">
-                            <Button x:Name="ZoomOutButton" Classes="tool-button"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                    Click="OnZoomOutClick" ToolTip.Tip="缩小">
-                                <i:Icon Value="fa-solid fa-minus" FontSize="11" Foreground="#666D80" />
-                            </Button>
-                            <TextBlock Grid.Column="1" Text="{Binding ZoomPercent, StringFormat='{}{0}%'}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       FontSize="12" Foreground="#555C6E" />
-                            <Button x:Name="ZoomInButton" Grid.Column="2" Classes="tool-button"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                    Click="OnZoomInClick" ToolTip.Tip="放大">
-                                <i:Icon Value="fa-solid fa-plus" FontSize="11" Foreground="#666D80" />
-                            </Button>
-                        </Grid>
-
-                        <Border Width="1" Height="20" Background="#ECECF2" VerticalAlignment="Center" Margin="3,0" />
-                        <Button x:Name="SearchButton" Classes="tool-button" Click="OnSearchClick" ToolTip.Tip="文档内搜索（Ctrl+F）">
-                            <i:Icon Value="fa-solid fa-magnifying-glass" FontSize="14"
-                                    Foreground="{Binding $parent[Button].Foreground}" />
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="Auto,*" Background="{DynamicResource WorkspaceCanvasBrush}" ClipToBounds="True">
+        <Border x:Name="ReaderHeader" Grid.ColumnSpan="2" Height="48" Padding="16,8"
+                Background="{DynamicResource WorkspaceSurfaceBrush}"
+                BorderBrush="#170F172A" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8" IsVisible="{Binding IsLoaded}">
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <ToggleButton x:Name="TableOfContentsButton" Classes="tool-button"
+                                  IsChecked="{Binding IsTableOfContentsOpen}" ToolTip.Tip="展开或收起侧边栏" AutomationProperties.Name="侧边导航">
+                        <controls:ReaderIcon Kind="Sidebar" Foreground="{Binding $parent[ToggleButton].Foreground}" />
+                    </ToggleButton>
+                    <Border Width="1" Height="16" Background="#170F172A" />
+                    <TextBlock Text="{Binding PageCount, StringFormat='{}{0} 页'}" FontSize="12" Foreground="#8E929B" VerticalAlignment="Center" />
+                </StackPanel>
+                <Border x:Name="ReaderToolbar" Grid.Column="1" Background="Transparent" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Height="30">
+                        <Border Background="#0E0F172A" CornerRadius="7" Padding="2,0,3,0">
+                            <Grid x:Name="ZoomControls" Height="30" ColumnDefinitions="30,48,30" ColumnSpacing="4">
+                                <Button x:Name="ZoomOutButton" Classes="tool-button" Click="OnZoomOutClick" ToolTip.Tip="缩小" AutomationProperties.Name="缩小">
+                                    <controls:ReaderIcon Kind="Minus" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
+                                </Button>
+                                <Button x:Name="ResetZoomButton" Grid.Column="1" Classes="tool-button" Width="48" Click="OnResetZoomClick" ToolTip.Tip="重置缩放" AutomationProperties.Name="重置缩放">
+                                    <TextBlock Text="{Binding ZoomPercent, StringFormat='{}{0}%'}" FontSize="12" />
+                                </Button>
+                                <Button x:Name="ZoomInButton" Grid.Column="2" Classes="tool-button" Click="OnZoomInClick" ToolTip.Tip="放大" AutomationProperties.Name="放大">
+                                    <controls:ReaderIcon Kind="Plus" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <Border Width="1" Height="16" Background="#170F172A" Margin="4,0" />
+                        <Button x:Name="SearchButton" Classes="tool-button" Click="OnSearchClick" ToolTip.Tip="文档内查找（Ctrl+F）" AutomationProperties.Name="文档内查找">
+                            <controls:ReaderIcon Kind="Search" Foreground="{Binding $parent[Button].Foreground}" />
                         </Button>
-                        <ToggleButton x:Name="HighlightButton" Classes="tool-button highlight-button"
-                                      IsChecked="{Binding IsHighlightMode, Mode=OneWay}" Click="OnHighlightButtonClick"
-                                      ToolTip.Tip="高亮颜色 · 拖动选择或单击单词；Esc 退出">
+                        <ToggleButton x:Name="HighlightButton" Classes="tool-button highlight-button" IsChecked="{Binding IsHighlightMode, Mode=OneWay}"
+                                      Click="OnHighlightButtonClick" ToolTip.Tip="高亮颜色 · 拖动选择或单击单词；Esc 退出" AutomationProperties.Name="高亮颜色">
                             <Grid Width="20" Height="24">
-                                <i:Icon x:Name="HighlightToolIcon" Value="fa-solid fa-highlighter" FontSize="14"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                    Foreground="{Binding $parent[ToggleButton].Foreground}" />
-                                <Border x:Name="HighlightColorIndicator" Width="14" Height="2" CornerRadius="1"
-                                        HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                        Background="{Binding HighlightColor}" />
+                                <controls:ReaderIcon x:Name="HighlightToolIcon" Kind="Highlight" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{Binding $parent[ToggleButton].Foreground}" />
+                                <Border x:Name="HighlightColorIndicator" Width="14" Height="2" CornerRadius="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Background="{Binding HighlightColor}" />
                             </Grid>
                         </ToggleButton>
-                        <Button x:Name="AnnotationButton" Classes="tool-button" IsEnabled="False" ToolTip.Tip="画笔批注（即将推出）">
-                            <i:Icon Value="fa-solid fa-pen" FontSize="14"
-                                    Foreground="{Binding $parent[Button].Foreground}" />
-                        </Button>
-                        <Button x:Name="DownloadButton" Classes="tool-button" IsEnabled="False" ToolTip.Tip="下载（即将推出）">
-                            <i:Icon Value="fa-solid fa-download" FontSize="14"
-                                    Foreground="{Binding $parent[Button].Foreground}" />
-                        </Button>
-                        <Button x:Name="MoreToolsButton" Classes="tool-button" ToolTip.Tip="更多文档工具">
-                            <i:Icon Value="fa-solid fa-ellipsis" FontSize="15"
-                                    Foreground="{Binding $parent[Button].Foreground}" />
-                            <Button.Flyout>
-                                <controls:UnselectedMenuFlyout Placement="BottomEdgeAlignedRight"
-                                            FlyoutPresenterTheme="{StaticResource MoreActionsMenuPresenterTheme}"
-                                            ItemContainerTheme="{StaticResource MoreActionsMenuItemTheme}">
-                                    <MenuItem Click="OnFavoriteClick">
-                                        <MenuItem.Header>
-                                            <StackPanel Orientation="Horizontal" Spacing="9">
-                                                <i:Icon x:Name="FavoriteMenuIcon" Value="fa-regular fa-star" FontSize="14"
-                                                        Foreground="#6C6483" />
-                                                <TextBlock Text="{Binding FavoriteToolTip}" FontSize="12" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </MenuItem.Header>
-                                    </MenuItem>
-                                </controls:UnselectedMenuFlyout>
-                            </Button.Flyout>
+                        <Button x:Name="FavoriteButton" Classes="tool-button favorite-button" Classes.saved="{Binding IsFavorite}" Click="OnFavoriteClick"
+                                ToolTip.Tip="{Binding FavoriteToolTip}" AutomationProperties.Name="{Binding FavoriteToolTip}">
+                            <controls:ReaderIcon x:Name="FavoriteIcon" Kind="Bookmark" Filled="{Binding IsFavorite}" Foreground="{Binding $parent[Button].Foreground}" />
                         </Button>
                     </StackPanel>
                 </Border>
-
-                <Border x:Name="PageNavigation" Classes="page-navigation" Padding="0" Height="34" Width="148" Grid.Column="2"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0"
-                        IsVisible="{Binding IsLoaded}">
-                    <Grid ColumnDefinitions="34,*,34" ColumnSpacing="3">
-                        <Button x:Name="PreviousPageButton" Classes="tool-button" Click="OnPreviousPageClick"
-                                IsEnabled="{Binding CanGoToPreviousPage}" ToolTip.Tip="上一页">
-                            <i:Icon Value="fa-solid fa-chevron-left" FontSize="11"
-                                    Foreground="{Binding $parent[Button].Foreground}" />
-                        </Button>
-                        <ToggleButton x:Name="PageJumpButton" Grid.Column="1" Classes="page-jump-button"
-                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                      IsCheckedChanged="OnPageJumpButtonToggled"
-                                      AutomationProperties.Name="跳转到指定页" ToolTip.Tip="跳转到指定页">
-                            <TextBlock x:Name="PageIndicatorText" Text="{Binding PageIndicator}" MinWidth="58"
-                                       FontSize="12" Foreground="#656B7C" TextAlignment="Center"
-                                       VerticalAlignment="Center" IsHitTestVisible="False" />
-                        </ToggleButton>
-                        <Button x:Name="NextPageButton" Grid.Column="2" Classes="tool-button" Click="OnNextPageClick"
-                                IsEnabled="{Binding CanGoToNextPage}" ToolTip.Tip="下一页">
-                            <i:Icon Value="fa-solid fa-chevron-right" FontSize="11"
-                                    Foreground="{Binding $parent[Button].Foreground}" />
-                        </Button>
-                    </Grid>
-                </Border>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Border x:Name="PageNavigation" Classes="page-navigation" Height="30">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button x:Name="PreviousPageButton" Classes="tool-button" Click="OnPreviousPageClick" IsEnabled="{Binding CanGoToPreviousPage}" ToolTip.Tip="上一页" AutomationProperties.Name="上一页">
+                                <controls:ReaderIcon Kind="Left" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                            <TextBox x:Name="PageJumpTextBox" Classes="inline-page-input" Width="{Binding PageNumberFieldWidth}"
+                                     Text="{Binding CurrentPage, Mode=OneWay}" KeyDown="OnPageJumpTextBoxKeyDown" LostFocus="OnPageInputLostFocus"
+                                     GotFocus="OnPageInputGotFocus" TextChanged="OnPageJumpTextChanged" AutomationProperties.Name="目标页码"
+                                     ToolTip.Tip="输入页码后按 Enter 跳转，Esc 取消" />
+                            <TextBlock Text="/" FontSize="12" Foreground="#8E929B" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TotalPagesText" Text="{Binding PageCount}" MinWidth="{Binding PageNumberTextWidth}"
+                                       FontSize="12" Foreground="#8E929B" VerticalAlignment="Center" TextAlignment="Center" />
+                            <Button x:Name="NextPageButton" Classes="tool-button" Click="OnNextPageClick" IsEnabled="{Binding CanGoToNextPage}" ToolTip.Tip="下一页" AutomationProperties.Name="下一页">
+                                <controls:ReaderIcon Kind="Right" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                    <Border Width="1" Height="16" Background="#170F172A" Margin="4,0" />
+                    <Button x:Name="MoreToolsButton" Classes="tool-button" ToolTip.Tip="纸张色调" AutomationProperties.Name="阅读偏好">
+                        <controls:ReaderIcon Kind="More" Foreground="{Binding $parent[Button].Foreground}" />
+                        <Button.Flyout>
+                            <controls:UnselectedMenuFlyout Placement="BottomEdgeAlignedRight"
+                                FlyoutPresenterTheme="{StaticResource PaperToneMenuPresenterTheme}" ItemContainerTheme="{StaticResource PaperToneMenuItemTheme}">
+                                <MenuItem Header="纯白" Classes="white" Classes.current="{Binding IsWhitePaper}" ToggleType="Radio" IsChecked="{Binding IsWhitePaper, Mode=OneWay}" Click="OnWhitePaperClick" />
+                                <MenuItem Header="护眼" Classes="sepia" Classes.current="{Binding IsSepiaPaper}" ToggleType="Radio" IsChecked="{Binding IsSepiaPaper, Mode=OneWay}" Click="OnSepiaPaperClick" />
+                                <MenuItem Header="深色" Classes="dark" Classes.current="{Binding IsDarkPaper}" ToggleType="Radio" IsChecked="{Binding IsDarkPaper, Mode=OneWay}" Click="OnDarkPaperClick" />
+                            </controls:UnselectedMenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
 
-        <Grid x:Name="DocumentViewport" Grid.Row="1" Background="{DynamicResource WorkspaceCanvasBrush}" ClipToBounds="True">
+        <Grid x:Name="DocumentViewport" Grid.Row="1" Grid.Column="1" Background="{DynamicResource WorkspaceCanvasBrush}" ClipToBounds="True">
             <ScrollViewer x:Name="DocumentScroller" Focusable="True"
                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="PageItems" ItemsSource="{Binding Pages}"
@@ -460,7 +550,7 @@
             </Border>
         </Grid>
 
-        <Grid x:Name="HighlightPaletteOverlay" Classes="highlight-flyout" Grid.RowSpan="2" Width="292"
+        <Grid x:Name="HighlightPaletteOverlay" Classes="highlight-flyout" Grid.RowSpan="2" Grid.ColumnSpan="2" Width="292"
               HorizontalAlignment="Left" VerticalAlignment="Top" IsVisible="False">
             <Grid.RenderTransform>
                 <TranslateTransform />
@@ -593,146 +683,123 @@
             </StackPanel>
         </Grid>
 
-        <Grid x:Name="PageJumpOverlay" Classes="page-jump-flyout" Grid.RowSpan="2" Width="{Binding #PageNavigation.Bounds.Width}"
-              HorizontalAlignment="Right" VerticalAlignment="Top"
-              IsVisible="False">
-            <Border x:Name="PageJumpPanel" Margin="0,8,0,0"
-                    Background="#FFFFFF" BorderBrush="#DDE2EC" BorderThickness="1"
-                    CornerRadius="12" BoxShadow="0 8 26 0 #1F26334A" />
-            <Path x:Name="PageJumpPointerFill"
-                  Data="M 0,8 C 4,8 4,0 10,0 C 16,0 16,8 20,8 L 20,12 L 0,12 Z"
-                  Width="20" Height="12"
-                  HorizontalAlignment="Center" VerticalAlignment="Top"
-                  Fill="#FFFFFF" IsHitTestVisible="False" />
-            <Path x:Name="PageJumpPointer"
-                  Data="M 0,8 C 4,8 4,0 10,0 C 16,0 16,8 20,8"
-                  Width="20" Height="12"
-                  HorizontalAlignment="Center" VerticalAlignment="Top"
-                  Stroke="#DDE2EC" StrokeThickness="1" IsHitTestVisible="False" />
-            <Border Margin="0,8,0,0" CornerRadius="12" ClipToBounds="True">
-                <Grid RowDefinitions="Auto,Auto" Margin="12">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBox x:Name="PageJumpTextBox" Classes="page-jump-input" MinWidth="0" Height="34" Padding="10,6"
-                                 FontSize="12" CornerRadius="8" VerticalContentAlignment="Center"
-                                 Background="#FFFFFF" BorderBrush="#DDE2EC" BorderThickness="1"
-                                 SelectionBrush="#DCEBFF" SelectionForegroundBrush="#365E91"
-                                 TextAlignment="Center" PlaceholderText="页码" AutomationProperties.Name="目标页码"
-                                 TextChanged="OnPageJumpTextChanged" KeyDown="OnPageJumpTextBoxKeyDown" />
-                        <Button x:Name="GoToPageButton" Classes="page-jump-submit" Grid.Column="1" Content="跳转"
-                                Height="34" Padding="12,0" FontSize="12" CornerRadius="8"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                VerticalAlignment="Center" Foreground="#FFFFFF"
-                                Cursor="Hand" Click="OnGoToPageClick" />
-                    </Grid>
-                    <TextBlock x:Name="PageJumpError" Grid.Row="1" FontSize="11" Margin="0,8,0,0"
-                               Foreground="#B45D68" TextWrapping="Wrap" IsVisible="False" />
-                </Grid>
-            </Border>
-        </Grid>
-
-        <Grid x:Name="TableOfContentsOverlay" Classes="toc-flyout"
-              Grid.RowSpan="2" Width="330" MaxWidth="360"
-              HorizontalAlignment="Left" VerticalAlignment="Stretch"
-              IsVisible="False">
-            <Border x:Name="TableOfContentsPanel" Margin="0,8,0,0"
-                    Background="#FFFFFF" BorderBrush="#DDE2EC" BorderThickness="1"
-                    CornerRadius="12" BoxShadow="0 8 26 0 #1F26334A" />
-            <Path x:Name="TableOfContentsPointerFill"
-                  Data="M 0,8 C 4,8 4,0 10,0 C 16,0 16,8 20,8 L 20,12 L 0,12 Z"
-                  Width="20" Height="12" Margin="23,0,0,0"
-                  HorizontalAlignment="Left" VerticalAlignment="Top"
-                  Fill="#FFFFFF" IsHitTestVisible="False" />
-            <Path x:Name="TableOfContentsPointer"
-                  Data="M 0,8 C 4,8 4,0 10,0 C 16,0 16,8 20,8"
-                  Width="20" Height="12" Margin="23,0,0,0"
-                  HorizontalAlignment="Left" VerticalAlignment="Top"
-                  Stroke="#DDE2EC" StrokeThickness="1" IsHitTestVisible="False" />
-            <Border Margin="0,8,0,0" CornerRadius="12" ClipToBounds="True">
+        <Grid x:Name="TableOfContentsOverlay" Classes="reader-sidebar" Grid.Row="1" ClipToBounds="True"
+              IsHitTestVisible="{Binding IsTableOfContentsOpen}">
+            <Border x:Name="TableOfContentsPanel" Width="264" HorizontalAlignment="Left" Background="#F7F8FA" BorderBrush="#170F172A" BorderThickness="0,0,1,0">
                 <Grid RowDefinitions="Auto,*">
-                    <Border Padding="16,13,16,10" BorderBrush="#ECECF2" BorderThickness="0,0,0,1">
-                        <TextBlock Text="目录" FontSize="13" FontWeight="SemiBold" Foreground="#424758" />
+                    <Border Margin="14,16,14,12" Padding="3" CornerRadius="8" Background="#0E0F172A">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+                            <ToggleButton x:Name="OutlinePaneButton" Classes="sidebar-segment" Content="目录" IsChecked="{Binding IsOutlinePaneSelected, Mode=OneWay}" Click="OnOutlinePaneClick" />
+                            <ToggleButton x:Name="AnnotationsPaneButton" Classes="sidebar-segment" Grid.Column="1" Content="批注" IsChecked="{Binding IsAnnotationsPaneSelected, Mode=OneWay}" Click="OnAnnotationsPaneClick" />
+                        </Grid>
                     </Border>
-                    <ScrollViewer Grid.Row="1"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl x:Name="TocItems" ItemsSource="{Binding VisibleTocEntries}" Padding="8">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="vm:TocEntryViewModel">
-                                    <Grid ColumnDefinitions="28,*" Margin="{Binding Indent}">
-                                        <ToggleButton x:Name="TocExpanderButton" Classes="toc-expander"
-                                                      IsChecked="{Binding IsExpanded}"
-                                                      IsVisible="{Binding HasChildren}"
-                                                      ToolTip.Tip="展开或收起子目录">
-                                            <Path Data="M 2,0 L 8,5 L 2,10 Z" Width="8" Height="10"
-                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  Fill="{Binding $parent[ToggleButton].Foreground}" />
-                                        </ToggleButton>
-                                        <Button x:Name="TocNavigateButton" Grid.Column="1" Classes="toc-item"
-                                                Click="OnTocItemClick" IsEnabled="{Binding CanNavigate}">
-                                            <TextBlock Text="{Binding Title}" FontSize="12" LineHeight="18"
-                                                       TextWrapping="Wrap" />
-                                        </Button>
-                                    </Grid>
+                    <Grid Grid.Row="1" IsVisible="{Binding IsOutlinePaneSelected}">
+                        <TextBlock Text="此文档暂无目录" IsVisible="{Binding !HasTableOfContents}" Margin="20,16" FontSize="12" Foreground="#8E929B" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="TocItems" ItemsSource="{Binding VisibleTocEntries}" Padding="8,0,8,12">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:TocEntryViewModel">
+                                        <Grid ColumnDefinitions="24,*" Margin="{Binding Indent}">
+                                            <ToggleButton x:Name="TocExpanderButton" Classes="toc-expander" IsChecked="{Binding IsExpanded}" IsVisible="{Binding HasChildren}" ToolTip.Tip="展开或收起子目录">
+                                                <Path Data="M 2,0 L 8,5 L 2,10 Z" Width="8" Height="10" Fill="{Binding $parent[ToggleButton].Foreground}" />
+                                            </ToggleButton>
+                                            <Button x:Name="TocNavigateButton" Grid.Column="1" Classes="toc-item" Click="OnTocItemClick" IsEnabled="{Binding CanNavigate}">
+                                                <TextBlock Text="{Binding Title}" FontSize="12" LineHeight="18" TextWrapping="Wrap" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                    <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding IsAnnotationsPaneSelected}">
+                        <TextBlock Text="{Binding AnnotationStatus}" Margin="16,8,16,10" FontSize="11" Foreground="#8E929B" TextWrapping="Wrap" />
+                        <ListBox x:Name="AnnotationsList" Grid.Row="1" ItemsSource="{Binding Annotations}" SelectionChanged="OnAnnotationSelected"
+                                 Background="Transparent" BorderThickness="0" Padding="8,0,8,12">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="models:PdfAnnotation">
+                                    <Border BorderBrush="{Binding ColorBrush}" BorderThickness="3,0,0,0" Padding="10,4" Margin="0,3">
+                                        <StackPanel Spacing="5">
+                                            <TextBlock Text="{Binding PageLabel}" FontSize="10.5" Foreground="#8E929B" />
+                                            <TextBlock Text="{Binding DisplayText}" FontSize="12" LineHeight="18" Foreground="#52525B" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Author}" FontSize="10.5" Foreground="#8E929B" IsVisible="{Binding Author, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                        </StackPanel>
+                                    </Border>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>
 
-        <Border x:Name="LinkStatus" Grid.RowSpan="2" Background="#F2FFFFFF" BorderBrush="#DDE2EC" BorderThickness="1"
+        <Border x:Name="LinkStatus" Grid.RowSpan="2" Grid.ColumnSpan="2" Background="#F2FFFFFF" BorderBrush="#DDE2EC" BorderThickness="1"
                 CornerRadius="8" Padding="10,6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16"
                 MaxWidth="520" IsVisible="False" IsHitTestVisible="False">
             <TextBlock x:Name="LinkStatusText" FontSize="11" Foreground="#51596D" TextTrimming="CharacterEllipsis" />
         </Border>
 
-        <Border x:Name="PageIndicatorOverlay" Grid.RowSpan="2" Background="#F2FFFFFF" BorderBrush="#DDE2EC" BorderThickness="1"
+        <Border x:Name="PageIndicatorOverlay" Grid.RowSpan="2" Grid.ColumnSpan="2" Background="#F2FFFFFF" BorderBrush="#DDE2EC" BorderThickness="1"
                 CornerRadius="16" Padding="16,8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,20"
                 BoxShadow="0 3 14 0 #12000000" IsVisible="False" IsHitTestVisible="False">
             <TextBlock Text="{Binding FloatingPageIndicator}" FontSize="11" Foreground="#8A8F9E" />
         </Border>
 
-        <Border x:Name="SearchPanel" Classes="reader-pill" Grid.RowSpan="2" Width="320" MaxHeight="480"
-                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,56,20,0"
-                Padding="12,8,12,12" IsVisible="{Binding IsSearchPanelVisible}">
-            <Grid RowDefinitions="Auto,Auto,*,Auto">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock x:Name="SearchPanelTitle" Text="文档内搜索" FontSize="14" FontWeight="SemiBold"
-                               Foreground="#424758" VerticalAlignment="Center" />
-                    <Button x:Name="CloseSearchButton" Grid.Column="1" Classes="tool-button"
-                            Width="26" Height="26" Click="OnCloseSearchClick" ToolTip.Tip="关闭搜索">
-                        <i:Icon Value="fa-solid fa-xmark" FontSize="12"
-                                Foreground="{Binding $parent[Button].Foreground}" />
+        <Border x:Name="PageInputErrorPanel" Grid.ColumnSpan="2" Grid.Row="1" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Background="White" BorderBrush="#170F172A" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="12" IsHitTestVisible="False">
+            <TextBlock x:Name="PageJumpError" FontSize="11" Foreground="#B45D68" />
+        </Border>
+        <Border x:Name="SearchPanel" Grid.Row="1" Grid.Column="1" Width="450" MaxWidth="{Binding #DocumentViewport.Bounds.Width}" MaxHeight="380"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="20,16" Padding="0" IsVisible="{Binding IsSearchPanelVisible}"
+                Background="#FAFFFFFF" BorderBrush="#1C0F172A" BorderThickness="1" CornerRadius="10" BoxShadow="0 6 24 0 #1F0F172A" ClipToBounds="True">
+            <Grid RowDefinitions="Auto,Auto,Auto">
+                <Grid x:Name="FindBar" Height="42" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" Margin="12,0,10,0" ColumnSpacing="6">
+                    <controls:ReaderIcon Kind="Search" Width="14" Height="14" Foreground="#8E929B" VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <TextBox x:Name="SearchTextBox" Classes="find-input" Grid.Column="1" Text="{Binding SearchQuery}" PlaceholderText="查找关键词…"
+                             FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter"
+                             MinWidth="50" MinHeight="0" Height="32" Padding="3,4" FontSize="13" FontWeight="Normal" Foreground="#18181B" BorderThickness="0" Background="Transparent"
+                             VerticalAlignment="Center" VerticalContentAlignment="Center" KeyDown="OnFindInputKeyDown" AutomationProperties.Name="查找关键词" />
+                    <TextBlock x:Name="SearchMatchCountText" Grid.Column="2" Text="{Binding SearchMatchIndicator}" FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter" FontSize="11.5" FontFeatures="tnum" Foreground="#8E929B" VerticalAlignment="Center" Margin="6,0" ToolTip.Tip="{Binding SearchStatus}" />
+                    <ToggleButton x:Name="SearchCaseButton" Classes="tool-button find-button case-sensitive-button" Grid.Column="3" Content="Aa" IsChecked="{Binding SearchMatchCase}" ToolTip.Tip="区分大小写" AutomationProperties.Name="区分大小写" />
+                    <ToggleButton x:Name="SearchContextButton" Classes="tool-button find-button" Grid.Column="4" IsChecked="{Binding IsSearchContextVisible}" ToolTip.Tip="上下文匹配" AutomationProperties.Name="展开或收起上下文匹配">
+                        <controls:ReaderIcon Kind="List" Width="14" Height="14" Foreground="{Binding $parent[ToggleButton].Foreground}" />
+                    </ToggleButton>
+                    <Button x:Name="PreviousMatchButton" Classes="tool-button find-button" Grid.Column="5" Click="OnPreviousMatchClick" IsEnabled="{Binding HasSearchResults}" ToolTip.Tip="上一处（Shift+Enter）" AutomationProperties.Name="上一处匹配">
+                        <controls:ReaderIcon Kind="Up" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
+                    </Button>
+                    <Button x:Name="NextMatchButton" Classes="tool-button find-button" Grid.Column="6" Click="OnNextMatchClick" IsEnabled="{Binding HasSearchResults}" ToolTip.Tip="下一处（Enter）" AutomationProperties.Name="下一处匹配">
+                        <controls:ReaderIcon Kind="Down" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
+                    </Button>
+                    <Button x:Name="CloseSearchButton" Grid.Column="7" Classes="tool-button find-button" Click="OnCloseSearchClick" ToolTip.Tip="关闭（Esc）" AutomationProperties.Name="关闭查找">
+                        <controls:ReaderIcon Kind="Close" Width="14" Height="14" Foreground="{Binding $parent[Button].Foreground}" />
                     </Button>
                 </Grid>
-                <TextBox x:Name="SearchTextBox" Grid.Row="1" Text="{Binding SearchQuery}"
-                         PlaceholderText="输入关键词…" CornerRadius="8" MinHeight="34" Margin="0,14,0,0" />
-                <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,10,0,0">
-                    <TextBlock x:Name="SearchStatusText" Text="{Binding SearchStatus}" FontSize="11" Foreground="#858B9A" />
-                    <ListBox x:Name="SearchResultsList" Grid.Row="1" ItemsSource="{Binding SearchResults}"
-                             SelectionChanged="OnSearchResultSelected" BorderThickness="0" Background="Transparent"
-                             IsVisible="{Binding !!SearchResults.Count}" Margin="0,6,0,0" MaxHeight="340">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel />
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate DataType="models:PdfSearchResult">
-                                <StackPanel Spacing="3" Margin="2,4">
-                                    <TextBlock Text="{Binding PageLabel}" FontSize="11" FontWeight="SemiBold"
-                                               Foreground="#6C5CE7" />
-                                    <TextBlock Text="{Binding Context}" FontSize="12" Foreground="#51596D"
-                                               TextWrapping="Wrap" MaxWidth="270" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-                <TextBlock Grid.Row="3" Text="{Binding HighlightErrorMessage}" TextWrapping="Wrap"
-                           FontSize="11" Foreground="#B45D68" Margin="0,10,0,0"
-                           IsVisible="{Binding HighlightErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Border x:Name="SearchContextPanel" Grid.Row="1" BorderBrush="#100F172A" BorderThickness="0,1,0,0" IsVisible="{Binding IsSearchContextVisible}">
+                    <Grid RowDefinitions="Auto,*">
+                        <Border x:Name="SearchStatusHost" MinHeight="40" Padding="12,8">
+                            <TextBlock x:Name="SearchStatusText" Text="{Binding SearchStatus}" FontSize="11" Foreground="#8E929B"
+                                       TextAlignment="Left" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Border>
+                        <ListBox x:Name="SearchResultsList" Grid.Row="1" ItemsSource="{Binding SearchResults}" SelectedItem="{Binding ActiveSearchResult, Mode=OneWay}"
+                                 SelectionChanged="OnSearchResultSelected" BorderThickness="0" Background="Transparent" Padding="4" MaxHeight="290" IsVisible="{Binding HasSearchResults}">
+                            <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="models:PdfSearchResult">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="3,4">
+                                        <Border Background="#0E0F172A" CornerRadius="4" Padding="5,2" VerticalAlignment="Top">
+                                            <TextBlock Text="{Binding PageNumber}" FontSize="10.5" Foreground="#8E929B" />
+                                        </Border>
+                                        <controls:SearchContextText Grid.Column="1" Context="{Binding Context}" Query="{Binding $parent[UserControl].((vm:DocumentTabViewModel)DataContext).SearchQuery}"
+                                            MatchCase="{Binding $parent[UserControl].((vm:DocumentTabViewModel)DataContext).SearchMatchCase}"
+                                            FontSize="12" LineHeight="18" Foreground="#52525B" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+                <TextBlock Grid.Row="2" Text="{Binding SearchErrorMessage}" IsVisible="{Binding SearchErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontSize="11" Foreground="#B45D68" Margin="12,4,12,8" TextWrapping="Wrap" />
             </Grid>
         </Border>
     </Grid>

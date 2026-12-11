@@ -29,6 +29,20 @@ public sealed partial class DocumentTabViewModel
     public bool CanGoToNextPage => PageCount > 0 && CurrentPage < PageCount;
     public string FavoriteToolTip => IsFavorite ? "取消收藏" : "收藏文档";
 
+    // Measure the widest decimal digit in the actual UI font, so 1,000+ pages
+    // and proportional fonts cannot clip a valid page number.
+    public double PageNumberTextWidth
+    {
+        get
+        {
+            double digitWidth = Enumerable.Range(0, 10).Max(digit => new Avalonia.Media.FormattedText(
+                digit.ToString(), System.Globalization.CultureInfo.CurrentCulture, Avalonia.Media.FlowDirection.LeftToRight,
+                new Avalonia.Media.Typeface(Avalonia.Media.FontFamily.Default), 12, Avalonia.Media.Brushes.Black).Width);
+            return Math.Ceiling(digitWidth * Math.Max(1, PageCount.ToString().Length));
+        }
+    }
+    public double PageNumberFieldWidth => Math.Max(28, PageNumberTextWidth + 12);
+
     public void UpdateScrollOffset(Vector offset)
     {
         if (!double.IsFinite(offset.X) || !double.IsFinite(offset.Y)) return;
@@ -78,6 +92,8 @@ public sealed partial class DocumentTabViewModel
 
     partial void OnPageCountChanged(int value)
     {
+        OnPropertyChanged(nameof(PageNumberTextWidth));
+        OnPropertyChanged(nameof(PageNumberFieldWidth));
         CurrentPage = value == 0 ? 1 : Math.Clamp(CurrentPage, 1, value);
         OnPropertyChanged(nameof(PageIndicator));
         OnPropertyChanged(nameof(FloatingPageIndicator));
