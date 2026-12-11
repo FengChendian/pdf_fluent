@@ -32,7 +32,10 @@ public sealed class PdfTextPage
         foreach (PdfTextCharacter character in Characters)
         {
             _textOffsets[character.Index] = text.Length;
-            if (character.Unicode == 0) continue;
+            // PDFium replaces a discretionary line-end hyphen with U+0002.
+            // Keep its character/geometry for selection, but omit it (and the
+            // Unicode soft hyphen) from the text shared by copying and search.
+            if (character.Unicode is 0 or 0x0002 or 0x00AD) continue;
             if (character.Unicode <= char.MaxValue)
                 text.Append((char)character.Unicode);
             else if (character.Unicode <= 0x10FFFF)
@@ -68,15 +71,18 @@ public sealed class PdfTextPage
         if (CharacterCount == 0) return 0;
         int offset = Math.Clamp(textOffset, 0, Text.Length);
         if (offset == Text.Length) return CharacterCount;
-        int index = Array.BinarySearch(_textOffsets, offset);
-        if (index < 0) index = Math.Max(0, ~index - 1);
-        index = Math.Min(index, CharacterCount - 1);
-        while (index + 1 < CharacterCount &&
-               _textOffsets[index + 1] == offset && Characters[index].Unicode == 0)
+        // Find the last character whose text starts at or before this offset.
+        // Omitted characters share offsets with the next emitted character;
+        // Array.BinarySearch can return any duplicate and select an omitted one.
+        int low = 0;
+        int high = CharacterCount;
+        while (low < high)
         {
-            index++;
+            int middle = low + (high - low) / 2;
+            if (_textOffsets[middle] <= offset) low = middle + 1;
+            else high = middle;
         }
-        return index;
+        return Math.Max(0, low - 1);
     }
 
     public PdfTextHit? HitTest(

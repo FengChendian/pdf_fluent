@@ -10,6 +10,51 @@ namespace pdf_fluent.Tests;
 public sealed class PdfTextFeatureTests
 {
     [AvaloniaFact]
+    public async Task PdfiumLineEndHyphenCopiesAndSearchesWithoutTheInternalMarker()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "pdf_fluent_tests");
+        Directory.CreateDirectory(directory);
+        string filePath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            const string stream = "BT /F1 12 Tf 1 0 0 1 20 140 Tm (sys-) Tj " +
+                                  "1 0 0 1 20 120 Tm (tem and sys-tem) Tj ET\n";
+            WritePdf(filePath,
+            [
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] " +
+                "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                $"<< /Length {stream.Length} >>\nstream\n{stream}endstream",
+            ]);
+
+            using var service = new PDFiumService();
+            using var document = new DocumentTabViewModel(filePath, service);
+            await document.LoadAsync();
+            PdfTextPage page = await document.GetTextPageAsync(0);
+            Assert.Equal((uint)2, page.Characters[3].Unicode);
+            document.SetSelection(new PdfTextRange(new PdfTextPosition(0, 0), new PdfTextPosition(0, 4)));
+            Assert.Equal("sys", await document.GetSelectedTextAsync());
+
+            document.SearchQuery = "system";
+            await WaitUntilAsync(() => !document.IsSearching);
+            PdfSearchResult result = Assert.Single(document.SearchResults);
+            Assert.Equal("system and sys-tem", result.Context);
+            Assert.Equal(0, result.CharacterIndex);
+            Assert.Equal(7, result.CharacterCount);
+            document.GoToSearchResult(result);
+            Assert.Equal("system", await document.GetSelectedTextAsync());
+            Assert.Equal(2, document.GetSelectionRects(0).Count);
+            Assert.Single(PdfTextSearch.SearchPage(page, "sys-tem"));
+        }
+        finally
+        {
+            if (File.Exists(filePath)) File.Delete(filePath);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task BackwardCrossPageSelectionCopiesTextInReadingOrder()
     {
         using var service = new FakePdfDocumentService(3);

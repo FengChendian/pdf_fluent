@@ -25,7 +25,9 @@ public static class PdfTextSearch
             if (match < 0) break;
 
             int characterStart = page.CharacterIndexFromTextOffset(match);
-            int characterEnd = page.CharacterIndexFromTextOffset(match + query.Length);
+            // End just after the last matched glyph, without including omitted
+            // characters between this match and the next searchable character.
+            int characterEnd = page.CharacterIndexFromTextOffset(match + query.Length - 1) + 1;
             int characterCount = Math.Max(1, characterEnd - characterStart);
             results.Add(new PdfSearchResult(
                 page.PageIndex,

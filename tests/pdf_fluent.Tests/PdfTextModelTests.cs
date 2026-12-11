@@ -448,6 +448,51 @@ public sealed class PdfTextModelTests
         Assert.Single(PdfTextSearch.SearchPage(page, "Alpha", matchCase: true));
     }
 
+    [Theory]
+    [InlineData('\u0002')]
+    [InlineData('\u00ad')]
+    public void DiscretionaryHyphensAreOmittedFromCopiedTextAndSearch(char hyphen)
+    {
+        PdfTextPage page = CreatePage($"sys{hyphen}tem sys-tem");
+
+        Assert.Equal("system sys-tem", page.Text);
+        Assert.Equal("sys", page.GetText(0, 4));
+        Assert.Equal(string.Empty, page.GetText(3, 1));
+        Assert.Equal("system", page.GetText(0, 7));
+        Assert.Equal(15, page.CharacterCount);
+
+        PdfSearchResult wholeWord = Assert.Single(PdfTextSearch.SearchPage(page, "system"));
+        Assert.Equal(0, wholeWord.CharacterIndex);
+        Assert.Equal(7, wholeWord.CharacterCount);
+        Assert.Equal("system sys-tem", wholeWord.Context);
+        PdfSearchResult suffix = Assert.Single(PdfTextSearch.SearchPage(page, "tem", matchCase: true),
+            result => result.CharacterIndex < 7);
+        Assert.Equal(4, suffix.CharacterIndex);
+        Assert.Equal(3, suffix.CharacterCount);
+        Assert.Equal("tem", page.GetText(suffix.CharacterIndex, suffix.CharacterCount));
+        Assert.Equal(3, PdfTextSearch.SearchPage(page, "sys")[0].CharacterCount);
+        Assert.Single(PdfTextSearch.SearchPage(page, "sys-tem"));
+    }
+
+    [Fact]
+    public void TextOffsetsSkipRunsOfOmittedCharactersAndPreserveSurrogatePairs()
+    {
+        PdfTextPage page = CreatePage("\0\u0002A\0\u0002\u00ad😀\u0002B\0\u0002");
+
+        Assert.Equal("A😀B", page.Text);
+        Assert.Equal(2, page.CharacterIndexFromTextOffset(0));
+        Assert.Equal(6, page.CharacterIndexFromTextOffset(1));
+        Assert.Equal(6, page.CharacterIndexFromTextOffset(2));
+        Assert.Equal(8, page.CharacterIndexFromTextOffset(3));
+        Assert.Equal(page.CharacterCount, page.CharacterIndexFromTextOffset(4));
+        PdfSearchResult emoji = Assert.Single(PdfTextSearch.SearchPage(page, "😀"));
+        Assert.Equal(6, emoji.CharacterIndex);
+        Assert.Equal(1, emoji.CharacterCount);
+        PdfSearchResult letter = Assert.Single(PdfTextSearch.SearchPage(page, "A"));
+        Assert.Equal(2, letter.CharacterIndex);
+        Assert.Equal(1, letter.CharacterCount);
+    }
+
     private static PdfTextPage CreatePage(string text) => new(
         0,
         new PdfRect(0, 120, 600, 0),
