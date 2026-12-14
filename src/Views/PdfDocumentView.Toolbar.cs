@@ -67,7 +67,7 @@ public partial class PdfDocumentView
             var last = PdfLinkCoordinates.ToPage(new Avalonia.Point(annotation.Bounds.R, annotation.Bounds.B), geometry.CropBox, geometry.Rotation);
             double y = panel.Padding.Top + panel.ItemTopAt(annotation.PageIndex, document.Zoom)
                 + Math.Min(first.Y, last.Y) * DocumentTabViewModel.LayoutScale * document.Zoom;
-            DocumentScroller.Offset = new Avalonia.Vector(DocumentScroller.Offset.X, Math.Max(0, y - DocumentScroller.Bounds.Height / 3));
+            DocumentScroller.NavigateTo(new Avalonia.Vector(DocumentScroller.Offset.X, Math.Max(0, y - DocumentScroller.Bounds.Height / 3)));
             document.SelectedHighlight = annotation.Highlight;
         }
         catch (Exception ex)

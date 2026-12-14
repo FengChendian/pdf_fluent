@@ -53,6 +53,9 @@ public sealed partial class DocumentTabViewModel
     private void ReconcileTiles()
     {
         if (_disposed || _renderingSuspended) return;
+        // Keep page-local viewports for a later DPI change, but avoid building
+        // tile queues and computing a halo budget for ordinary whole pages.
+        if (_wantedTiles.Count == 0 && !_tileViewports.Keys.Any(NeedsTiling)) return;
         var visible = new HashSet<PdfTileKey>();
         var halo = new Dictionary<PdfTileKey, int>();
         foreach (var (page, viewport) in _tileViewports)
@@ -139,13 +142,15 @@ public sealed partial class DocumentTabViewModel
         var request = new TileRenderRequest(key, _renderVersion, visible);
         _tileRequests[key] = request;
         request.Node = (visible ? _visibleTileQueue : _prefetchTileQueue).AddLast(request);
-        _renderSignal.Release();
+        // Keep tracking the current viewport and reusing cached tiles, but
+        // don't spend the preview budget on new full-resolution tiles.
+        if (!IsScrollPreviewActive) _renderSignal.Release();
     }
 
     private bool TryDequeueTile(bool visible, out TileRenderRequest request)
     {
         var queue = visible ? _visibleTileQueue : _prefetchTileQueue;
-        if (queue.First is not { } node) { request = null!; return false; }
+        if (IsScrollPreviewActive || queue.First is not { } node) { request = null!; return false; }
         queue.RemoveFirst();
         request = node.Value;
         request.Node = null;

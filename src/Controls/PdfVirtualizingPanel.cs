@@ -205,7 +205,9 @@ public sealed class PdfVirtualizingPanel : VirtualizingPanel
 
         if (this.FindAncestorOfType<ScrollViewer>() is { } scrollViewer)
         {
-            scrollViewer.Offset = new Vector(scrollViewer.Offset.X, Padding.Top + ItemTopAt(index, Zoom));
+            var target = new Vector(scrollViewer.Offset.X, Padding.Top + ItemTopAt(index, Zoom));
+            if (scrollViewer is PdfDocumentScroller reader) reader.NavigateTo(target);
+            else scrollViewer.Offset = target;
             InvalidateMeasure();
         }
 

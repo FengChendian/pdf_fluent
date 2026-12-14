@@ -404,7 +404,7 @@ public partial class PdfDocumentView : UserControl
             Math.Clamp(offset.X, 0, maxX),
             Math.Clamp(offset.Y, 0, maxY));
         bool changed = DocumentScroller.Offset != restored;
-        DocumentScroller.Offset = restored;
+        DocumentScroller.NavigateTo(restored);
         document.UpdateScrollOffset(restored);
         CaptureReadingPosition(document);
         return changed;

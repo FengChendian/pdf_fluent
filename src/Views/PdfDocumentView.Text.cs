@@ -346,7 +346,7 @@ public partial class PdfDocumentView
         if (delta == 0) return;
 
         Vector offset = DocumentScroller.Offset;
-        DocumentScroller.Offset = new Vector(offset.X, Math.Max(0, offset.Y + delta));
+        DocumentScroller.NavigateTo(new Vector(offset.X, Math.Max(0, offset.Y + delta)));
         UpdateSelectionAtCapturedPointer();
     }
 
@@ -509,9 +509,9 @@ public partial class PdfDocumentView
         double scale = DocumentTabViewModel.LayoutScale * document.Zoom;
         double matchY = (text.CropBox.T - rects[0].T) * scale;
         double y = panel.Padding.Top + panel.ItemTopAt(result.PageIndex, document.Zoom) + matchY;
-        DocumentScroller.Offset = new Vector(
+        DocumentScroller.NavigateTo(new Vector(
             DocumentScroller.Offset.X,
-            Math.Max(0, y - Math.Min(matchY, DocumentScroller.Bounds.Height / 3)));
+            Math.Max(0, y - Math.Min(matchY, DocumentScroller.Bounds.Height / 3))));
     }
 
     private readonly record struct PageTextPosition(int PageIndex, PdfTextHit Hit);

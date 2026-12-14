@@ -143,8 +143,8 @@ public partial class PdfDocumentView
         if (fitBounds is { } bounds) { x = pageLeft + bounds.X * scale; y = bounds.Y; }
         _pendingPageIndex = null;
         document.CurrentPage = destination.PageIndex + 1;
-        DocumentScroller.Offset = new Vector(Math.Max(0, x), Math.Max(0,
-            panel.Padding.Top + panel.ItemTopAt(destination.PageIndex, document.Zoom) + y * scale));
+        DocumentScroller.NavigateTo(new Vector(Math.Max(0, x), Math.Max(0,
+            panel.Padding.Top + panel.ItemTopAt(destination.PageIndex, document.Zoom) + y * scale)));
         document.UpdateScrollOffset(DocumentScroller.Offset);
         SetLinkStatus(null);
         DocumentScroller.Cursor = DefaultCursor;

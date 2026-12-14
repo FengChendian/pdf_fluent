@@ -135,7 +135,7 @@ internal sealed class PdfZoomController
     /// </summary>
     private const double AnchorHandoverBand = 48;
 
-    private readonly ScrollViewer _scrollViewer;
+    private readonly PdfDocumentScroller _scrollViewer;
     private readonly PdfVirtualizingPanel _panel;
     private readonly DocumentTabViewModel _document;
     private DispatcherTimer? _sampleTimer;
@@ -204,7 +204,7 @@ internal sealed class PdfZoomController
     private ZoomAnchor _anchor;
 
     public PdfZoomController(
-        ScrollViewer scrollViewer,
+        PdfDocumentScroller scrollViewer,
         PdfVirtualizingPanel panel,
         DocumentTabViewModel document)
     {
@@ -763,7 +763,7 @@ internal sealed class PdfZoomController
             : 0;
 
         var offset = new Vector(offsetX, offsetY);
-        if (!_scrollViewer.Offset.Equals(offset)) _scrollViewer.Offset = offset;
+        if (!_scrollViewer.Offset.Equals(offset)) _scrollViewer.NavigateTo(offset);
     }
 
     // ── Content geometry (shared by capture and apply) ───────────────

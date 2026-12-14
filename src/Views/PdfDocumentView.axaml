@@ -510,7 +510,7 @@
         </Border>
 
         <Grid x:Name="DocumentViewport" Grid.Row="1" Grid.Column="1" Background="{DynamicResource WorkspaceCanvasBrush}" ClipToBounds="True">
-            <ScrollViewer x:Name="DocumentScroller" Focusable="True"
+            <controls:PdfDocumentScroller x:Name="DocumentScroller" Focusable="True"
                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="PageItems" ItemsSource="{Binding Pages}"
                               ContainerPrepared="OnContainerPrepared"
@@ -549,7 +549,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </ScrollViewer>
+            </controls:PdfDocumentScroller>
 
             <Border Background="#EEF1F8" IsVisible="{Binding IsLoading}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">

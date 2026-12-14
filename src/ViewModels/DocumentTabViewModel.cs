@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using Avalonia;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using pdf_fluent.Diagnostics;
@@ -49,6 +51,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     /// </summary>
     private const long MaxBitmapCacheBytes = 256 * 1024 * 1024;
     private const int MaxQueuedRenderRequests = 32;
+    private const int ScrollSettleMs = 100;
     private readonly IPdfDocumentService _pdfService;
     private readonly HighlightPaletteSettings _highlightPaletteSettings;
     private readonly HashSet<PdfPageViewModel> _realizedPages = new();
@@ -73,6 +76,9 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     private bool _disposed;
     private bool _renderingSuspended;
     private int _scrollDirection = 1;
+    private DispatcherTimer? _scrollSettledTimer;
+    private long? _lastScrollTimestamp;
+    private (double Ratio, int MaxPixels)? _scrollPreview;
     private int _renderVersion;
     private long _cacheBytes;
     private double _zoom = 1;
@@ -120,6 +126,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     internal int PendingRenderCount => _renderRequests.Count + _tileRequests.Count;
     internal int QueuedRenderCount => _visibleRenderQueue.Count + _prefetchRenderQueue.Count;
     internal bool IsRenderingSuspended => _renderingSuspended;
+    private bool IsScrollPreviewActive => _scrollPreview.HasValue;
 
     /// <summary>Bitmap bytes the cache currently accounts for.</summary>
     internal long CachedBitmapBytes => _cacheBytes;
@@ -148,6 +155,9 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(VisualZoom));
             OnPropertyChanged(nameof(ZoomPercent));
             ApplyLayoutZoom();
+            // Link destinations can change zoom without a zoom animation.
+            // Animated changes are suspended until the controller settles.
+            CommitRenderState();
         }
     }
 
@@ -246,19 +256,24 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     {
         if (_disposed) return;
         _realizedPages.Add(page);
-        if (isVisible) _visiblePages.Add(page);
-        else _visiblePages.Remove(page);
-        if (isVisible) _ = ObserveVisiblePageContentAsync(page);
+        if (isVisible)
+        {
+            _visiblePages.Add(page);
+            if (!IsScrollPreviewActive) _ = ObserveVisiblePageContentAsync(page);
+            _ = ObserveHighlightLoadAsync(page);
+        }
         else
         {
+            _visiblePages.Remove(page);
             CancelAutomaticTextLoad(page);
             CancelAutomaticLinkLoadsExcept(_visiblePages);
         }
-        if (isVisible) _ = ObserveHighlightLoadAsync(page);
         page.SetZoom(_zoom, notify: true);
         RefreshPageTiles(page);
 
-        if (page.Image is not null && IsRenderedAtCurrentScale(page))
+        // Reversing direction can bring a cached preview back into the buffer.
+        // Spend the render budget on empty pages until scrolling settles.
+        if (page.Image is not null && (IsScrollPreviewActive || IsRenderedAtCurrentScale(page)))
         {
             TouchCache(page);
             return;
@@ -306,7 +321,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         CancelAutomaticLinkLoadsExcept(_visiblePages);
         foreach (PdfPageViewModel page in _visiblePages)
         {
-            _ = ObserveVisiblePageContentAsync(page);
+            if (!IsScrollPreviewActive) _ = ObserveVisiblePageContentAsync(page);
             _ = ObserveHighlightLoadAsync(page);
         }
         if (currentPageIndex is >= 0)
@@ -340,6 +355,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     public void SuspendRendering()
     {
         if (_disposed) return;
+        ResetScrollPreview(resumeContent: true);
         _renderingSuspended = true;
         _renderVersion++;
         CancelAllRenders();
@@ -387,19 +403,89 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     /// pixel-exact result on the current screen: layout scale × zoom × screen
     /// scaling, bounded so a single bitmap cannot grow without limit.
     /// </summary>
-    private double ComputeRenderScale(PdfPageViewModel page)
-    {
-        if (NeedsTiling(page))
-            return Math.Min(1.0, PreviewEdgePixels / Math.Max(page.PointWidth, page.PointHeight));
-        double scale = FullRenderScale(page);
+    private double ComputeRenderScale(PdfPageViewModel page) =>
+        NeedsTiling(page) ? TileOverviewScale(page) : FullRenderScale(page);
 
-        double longestEdge = Math.Max(page.PointWidth, page.PointHeight);
-        if (longestEdge * scale > MaxBitmapEdgePixels)
+    private static double TileOverviewScale(PdfPageViewModel page) =>
+        Math.Min(1.0, PreviewEdgePixels / Math.Max(page.PointWidth, page.PointHeight));
+
+    // Measure vertical speed in viewports per second. Both distances are in
+    // DIPs, so the bands work across different window sizes and monitor DPIs.
+    internal void TrackScroll(double distance, double viewportHeight, long timestamp)
+    {
+        if (_disposed || _renderingSuspended || distance == 0 || viewportHeight <= 0) return;
+        long? previous = _lastScrollTimestamp;
+        _lastScrollTimestamp = timestamp;
+        if (previous is null) return; // A single jump should render at full resolution.
+
+        TimeSpan elapsed = Stopwatch.GetElapsedTime(previous.Value, timestamp);
+        // Coalesced events can arrive together. Allow at least one 120 Hz frame.
+        double seconds = Math.Max(1.0 / 120, elapsed.TotalSeconds);
+        double speed = elapsed.TotalMilliseconds > ScrollSettleMs ? 0 : Math.Abs(distance) / viewportHeight / seconds;
+        if (speed < 8)
         {
-            scale = MaxBitmapEdgePixels / longestEdge;
+            // Resume native rendering as soon as the user slows down. Keep
+            // this sample as the baseline if they speed up again.
+            if (IsScrollPreviewActive) EndScrollPreview();
+            _lastScrollTimestamp = timestamp;
+            return;
         }
 
-        return scale;
+        // The ratio limits each dimension on small pages. The area budget
+        // bounds raster work independently of zoom, screen DPI and paper size.
+        _scrollPreview = speed switch
+        {
+            < 16 => (0.625, 360_000),
+            < 30 => (0.5,   200_000),
+            _    => (0.375, 125_000),
+        };
+
+        if (_scrollSettledTimer is null)
+        {
+            _scrollSettledTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ScrollSettleMs) };
+            _scrollSettledTimer.Tick += (_, _) => EndScrollPreview();
+        }
+        _scrollSettledTimer.Stop();
+        _scrollSettledTimer.Start();
+    }
+
+    private bool ResetScrollPreview(bool resumeContent)
+    {
+        bool pending = IsScrollPreviewActive;
+        _scrollSettledTimer?.Stop();
+        _lastScrollTimestamp = null;
+        _scrollPreview = null;
+        // Don't strand deferred text and links when a zoom or DPI change
+        // replaces the preview timer with its own full-resolution render.
+        if (pending && resumeContent && !_disposed)
+            foreach (PdfPageViewModel page in _visiblePages) _ = ObserveVisiblePageContentAsync(page);
+        return pending;
+    }
+
+    internal void EndScrollPreview()
+    {
+        if (_disposed || !ResetScrollPreview(resumeContent: true) || _renderingSuspended) return;
+        foreach (PdfPageViewModel page in _realizedPages)
+            if (page.Image is not null && !IsRenderedAtCurrentScale(page))
+                EnqueueRender(page, _visiblePages.Contains(page));
+        int deferredTiles = _visibleTileQueue.Count + _prefetchTileQueue.Count;
+        if (deferredTiles > 0) _renderSignal.Release(deferredTiles);
+    }
+
+    private double ScrollPreviewScale(PdfPageViewModel page, double targetScale)
+    {
+        if (_scrollPreview is not { } preview) return targetScale;
+        double width = page.PointWidth, height = page.PointHeight;
+        // A tiled page already has a downsampled overview. Apply the area
+        // limit to it without multiplying by the preview ratio a second time.
+        double scale = Math.Min(page.IsTiled ? targetScale : targetScale * preview.Ratio,
+            Math.Sqrt(preview.MaxPixels / (width * height)));
+        PixelSize size = PdfPageGeometry.GetPixelSize(width, height, scale);
+        if ((long)size.Width * size.Height <= preview.MaxPixels) return scale;
+
+        // Nearest-pixel rounding can overshoot the mathematical area limit.
+        // Fit both integer dimensions with one scale to preserve aspect ratio.
+        return Math.Min(Math.Floor(width * scale) / width, Math.Floor(height * scale) / height);
     }
 
     /// <summary>
@@ -433,6 +519,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     {
         if (_disposed || _renderingSuspended || RenderStateIsCurrent) return;
 
+        ResetScrollPreview(resumeContent: true);
         _renderZoom = _zoom;
         _appliedScaling = _renderScaling;
         _renderVersion++;
@@ -571,15 +658,21 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
     private async Task RenderPageAsync(RenderRequest request)
     {
         PdfPageViewModel page = request.Page;
+        bool refine = false;
         try
         {
+            // Recheck at dequeue: the user may have accelerated again while
+            // a full-resolution upgrade was waiting behind another page.
+            if (IsScrollPreviewActive && page.Image is not null) return;
+            double scale = ScrollPreviewScale(page, request.RenderScale);
+            PixelSize pixels = PdfPageGeometry.GetPixelSize(page.PointWidth, page.PointHeight, scale);
             var bitmap = await Task.Run(
                 () => _pdfService.RenderPageToWriteableBitmap(
                     FilePath,
                     page.PageIndex,
-                    (float)request.RenderScale,
+                    (float)scale,
                     request.CancellationToken,
-                    request.PixelSize),
+                    pixels),
                 request.CancellationToken);
 
             if (!CanAcceptRender(request))
@@ -588,9 +681,11 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            page.SetImage(bitmap, request.RenderScale);
+            page.SetImage(bitmap, scale);
             page.ErrorMessage = null;
             TouchCache(page);
+            // The scroll may have settled while PDFium was still rendering.
+            refine = scale < request.RenderScale && !IsScrollPreviewActive;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -604,6 +699,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
             CompleteRenderRequest(request);
             request.Dispose();
         }
+        if (refine) EnqueueRender(page, _visiblePages.Contains(page));
     }
 
     private bool CanAcceptRender(RenderRequest request) =>
@@ -727,6 +823,7 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
 
     private void StopRendering()
     {
+        ResetScrollPreview(resumeContent: false);
         _renderVersion++;
         _renderingSuspended = false;
         CancelAllRenders();
@@ -784,8 +881,6 @@ public sealed partial class DocumentTabViewModel : ViewModelBase, IDisposable
         public PdfPageViewModel Page { get; } = page;
         public int RenderVersion { get; } = renderVersion;
         public double RenderScale { get; } = renderScale;
-        public PixelSize PixelSize { get; } =
-            PdfPageGeometry.GetPixelSize(page.PointWidth, page.PointHeight, renderScale);
         public bool IsVisible { get; set; } = isVisible;
         public RenderRequestState State { get; set; } = RenderRequestState.Queued;
         public DateTimeOffset LastRequestedAt { get; private set; } = DateTimeOffset.UtcNow;
