@@ -109,9 +109,6 @@
         <Style Selector="Button.new-tab-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#DDE3ED" />
         </Style>
-        <Style Selector="ToggleButton.workspace-tab:checked">
-            <Setter Property="Cursor" Value="Arrow" />
-        </Style>
         <Style Selector="ToggleButton.workspace-tab:checked i|Icon">
             <Setter Property="Foreground" Value="#625BE7" />
         </Style>
@@ -179,17 +176,17 @@
         <Border Grid.Row="0" Grid.Column="1" Background="{DynamicResource WorkspaceStripBrush}" ClipToBounds="True">
             <Grid x:Name="TabStripLayout" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="10,0,16,0"
                   SizeChanged="OnTabStripSizeChanged">
-                <ToggleButton x:Name="WorkspaceTopTab" Classes="workspace-tab" Theme="{StaticResource EdgeTabTheme}"
+                <controls:EdgeTabButton x:Name="WorkspaceTopTab" Classes="workspace-tab" Theme="{StaticResource EdgeTabTheme}"
                               SizeChanged="OnTabStripSizeChanged"
                               PointerEntered="OnTabPointerChanged" PointerExited="OnTabPointerChanged"
-                              Click="OnWorkspaceTabClick"
+                              Command="{Binding ShowHomeCommand}"
                               IsChecked="{Binding IsWorkspaceTabSelected, Mode=OneWay}"
                               ToolTip.Tip="{Binding WorkspaceTabTitle}">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <i:Icon Value="{Binding WorkspaceTabIcon}" FontSize="13" />
                         <TextBlock Text="{Binding WorkspaceTabTitle}" FontSize="13" VerticalAlignment="Center" />
                     </StackPanel>
-                </ToggleButton>
+                </controls:EdgeTabButton>
                 <Button x:Name="ScrollTabsLeftButton" Grid.Column="1" Classes="plain-button" Width="28" Height="32"
                         IsVisible="False" Padding="0" CornerRadius="8" Click="OnScrollTabsLeft" ToolTip.Tip="向左滚动标签">
                     <i:Icon Value="fa-solid fa-chevron-left" FontSize="11" />
@@ -212,11 +209,11 @@
                                 <Border Width="{Binding $parent[views:MainWindow].DocumentTabWidth}" Height="40" Background="Transparent"
                                         PointerEntered="OnTabPointerChanged" PointerExited="OnTabPointerChanged">
                                     <Grid>
-                                        <ToggleButton x:Name="TabSelectButton" Theme="{StaticResource EdgeTabTheme}"
+                                        <controls:EdgeTabButton x:Name="TabSelectButton" Theme="{StaticResource EdgeTabTheme}"
                                                       Command="{Binding $parent[views:MainWindow].((vm:MainViewModel)DataContext).SelectDocumentCommand}"
                                                       CommandParameter="{Binding}"
                                                       IsChecked="{Binding IsSelected, Mode=OneWay}"
-                                                      BorderThickness="0" Padding="12,0,40,0" Cursor="Hand"
+                                                      BorderThickness="0" Padding="12,0,40,0"
                                                       HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                                       HorizontalContentAlignment="Left" VerticalContentAlignment="Center">
                                             <Grid ColumnDefinitions="22,*" ColumnSpacing="8">
@@ -226,7 +223,7 @@
                                                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayFileName}"
                                                            VerticalAlignment="Center" />
                                             </Grid>
-                                        </ToggleButton>
+                                        </controls:EdgeTabButton>
                                         <Border x:Name="TabSeparator" Width="1" Height="16" Background="#BFC5D0"
                                                 HorizontalAlignment="Left" VerticalAlignment="Center"
                                                 IsVisible="False" IsHitTestVisible="False" />

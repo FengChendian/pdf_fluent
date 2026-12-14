@@ -74,6 +74,7 @@
             <Setter Property="Background" Value="{DynamicResource WorkspaceTabHoverBrush}" />
         </Style>
         <Style Selector="^:checked, ^:checked:pointerover">
+            <Setter Property="Cursor" Value="Arrow" />
             <Setter Property="Background" Value="{DynamicResource WorkspaceSurfaceBrush}" />
             <Setter Property="Foreground" Value="#424758" />
         </Style>

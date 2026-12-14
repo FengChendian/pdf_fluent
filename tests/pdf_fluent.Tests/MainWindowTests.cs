@@ -18,6 +18,54 @@ namespace pdf_fluent.Tests;
 public sealed class MainWindowTests
 {
     [AvaloniaFact]
+    public void ActiveDocumentTabIgnoresRepeatedActivationAndStillSwitchesAndCloses()
+    {
+        using var vm = new MainViewModel();
+        using var service = new FakePdfDocumentService(1);
+        var first = new DocumentTabViewModel("first.pdf", service);
+        var second = new DocumentTabViewModel("second.pdf", service);
+        vm.OpenDocuments.Add(first);
+        vm.OpenDocuments.Add(second);
+        vm.SelectedDocument = first;
+        var window = new MainWindow { DataContext = vm };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var tabs = window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                .Where(b => b.Name == "TabSelectButton").ToArray();
+            var tab = tabs.Single(b => b.DataContext == first);
+            var other = tabs.Single(b => b.DataContext == second);
+            var chrome = tab.GetVisualDescendants().OfType<pdf_fluent.Controls.EdgeTabChrome>().Single();
+            int changes = 0;
+            tab.IsCheckedChanged += (_, _) => changes++;
+            Click(window, tab);
+            Click(window, tab);
+            Assert.True(tab.Focus());
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Assert.Equal(0, changes);
+            Assert.Same(first, vm.SelectedDocument);
+            Assert.True(tab.IsChecked);
+            Assert.True(chrome.IsActive);
+            Assert.Equal(Colors.White, Assert.IsAssignableFrom<ISolidColorBrush>(chrome.Fill).Color);
+            Assert.Equal("Arrow", tab.Cursor?.ToString());
+            Click(window, other);
+            Assert.False(tab.IsChecked);
+            Assert.True(other.IsChecked);
+            Assert.Equal("Hand", tab.Cursor?.ToString());
+            Click(window, tab);
+            Assert.True(chrome.IsActive);
+            Assert.False(other.IsChecked);
+            Click(window, tab.GetVisualParent()!.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.Classes.Contains("tab-close")));
+            Assert.Same(second, Assert.Single(vm.OpenDocuments));
+            Assert.Same(second, vm.SelectedDocument);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void NewPdfButtonFollowsTabsWithSymmetricSpacingAndAVisibleTemplateHover()
     {
         using var vm = new MainViewModel();

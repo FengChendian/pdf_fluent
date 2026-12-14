@@ -119,21 +119,6 @@ public partial class MainWindow
     private void OnScrollTabsRight(object? sender, RoutedEventArgs e) =>
         DocumentTabScroller.Offset = DocumentTabScroller.Offset.WithX(DocumentTabScroller.Offset.X + DocumentTabWidth);
 
-    private void OnWorkspaceTabClick(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is not MainViewModel viewModel || sender is not ToggleButton tab) return;
-
-        // Edge does nothing when its current tab is clicked. Keep the checked state
-        // because the ToggleButton has already toggled itself before Click is raised.
-        if (viewModel.IsWorkspaceTabSelected)
-        {
-            tab.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
-            return;
-        }
-
-        viewModel.ShowHomeCommand.Execute(null);
-    }
-
     private async void OnWorkspaceKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Handled) return;
