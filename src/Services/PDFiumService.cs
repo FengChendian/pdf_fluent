@@ -588,6 +588,7 @@ namespace pdf_fluent.Services
                 FpdfTextpageT textPage = entry.Text;
                 int count = Math.Max(0, fpdf_text.FPDFTextCountChars(textPage));
                 characters = new PdfTextCharacter[count];
+                using var loose = new FS_RECTF_();
                 for (int index = 0; index < count; index++)
                 {
                     if ((index & 127) == 0) cancellationToken.ThrowIfCancellationRequested();
@@ -597,16 +598,22 @@ namespace pdf_fluent.Services
                         ? new PdfRect(left, top, right, bottom)
                         : default;
 
-                    PdfRect looseBounds = bounds;
-                    using (var loose = new FS_RECTF_())
-                    {
-                        if (fpdf_text.FPDFTextGetLooseCharBox(textPage, index, loose) != 0)
-                            looseBounds = new PdfRect(loose.Left, loose.Top, loose.Right, loose.Bottom);
-                    }
+                    PdfRect looseBounds = fpdf_text.FPDFTextGetLooseCharBox(textPage, index, loose) != 0
+                        ? new PdfRect(loose.Left, loose.Top, loose.Right, loose.Bottom)
+                        : bounds;
 
                     double originX = 0, originY = 0;
                     double? baselineY = fpdf_text.FPDFTextGetCharOrigin(
                         textPage, index, ref originX, ref originY) != 0 ? originY : null;
+                    if (baselineY.HasValue && entry.ActualTextGeometryByObject is { } byObject &&
+                        fpdf_text.FPDFTextGetTextObject(textPage, index) is { } textObject &&
+                        byObject.TryGetValue(textObject.__Instance, out var geometry) &&
+                        geometry.IsLocalSlice(bounds, originX, originY))
+                    {
+                        bounds = geometry.Transform(bounds);
+                        looseBounds = geometry.Transform(looseBounds);
+                        baselineY = geometry.ToPage.Transform(geometry.Origin).Y;
+                    }
                     characters[index] = new PdfTextCharacter(
                         index,
                         fpdf_text.FPDFTextGetUnicode(textPage, index),

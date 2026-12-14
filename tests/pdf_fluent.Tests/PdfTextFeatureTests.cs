@@ -9,6 +9,69 @@ namespace pdf_fluent.Tests;
 
 public sealed class PdfTextFeatureTests
 {
+    [AvaloniaTheory]
+    [InlineData("0.5 0 0 -0.5 30 450", 80, 150, "面")]
+    [InlineData("0.25 0 0 0.25 70 10", 95, 160, "自")]
+    [InlineData("1 0 0 1 -60 -500", 40, 100, "fi")]
+    [InlineData("1 0 0 1 -80 -500", 20, 100, "面")]
+    [InlineData("0.5 0 0 0.5 30 -150", 80, 150, "A")]
+    public void ActualTextInsideNestedFormsUsesPageCoordinatesForHitTestingAndSelection(
+        string transform, double expectedX, double expectedY, string replacement)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.pdf");
+        try
+        {
+            // The inner form moves (20, 100) to (100, 600) before the page
+            // transform. The marked H and its ordinary neighbours share a line.
+            string hex = Convert.ToHexString(System.Text.Encoding.BigEndianUnicode.GetBytes(replacement));
+            // Exercise all three paths in one pass: unrelated mark, ActualText, no mark.
+            string text = "BT /F1 24 Tf 1 0 0 1 20 100 Tm /Span << /Lang (en) >> BDC (H) Tj EMC " +
+                          $"/Span << /ActualText <FEFF{hex}> >> BDC (H) Tj EMC (H) Tj ET\n";
+            const string outer = "q 1 0 0 1 60 400 cm /Inner Do Q\n";
+            string pageStream = $"q {transform} cm /Outer Do Q\n";
+            WritePdf(path,
+            [
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] " +
+                "/Resources << /XObject << /Outer 5 0 R >> >> /Contents 4 0 R >>",
+                $"<< /Length {pageStream.Length} >>\nstream\n{pageStream}endstream",
+                "<< /Type /XObject /Subtype /Form /BBox [0 0 800 800] " +
+                $"/Resources << /XObject << /Inner 6 0 R >> >> /Length {outer.Length} >>\nstream\n{outer}endstream",
+                "<< /Type /XObject /Subtype /Form /BBox [0 0 200 200] /Matrix [1 0 0 1 20 100] " +
+                $"/Resources << /Font << /F1 7 0 R >> >> /Length {text.Length} >>\nstream\n{text}endstream",
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            ]);
+
+            using var service = new PDFiumService();
+            PdfTextPage page = service.GetPageText(path, 0);
+            Assert.Equal($"H{replacement}H", page.Text);
+            PdfRect first = page.Characters[0].Bounds;
+            PdfRect last = page.Characters[^1].Bounds;
+            Assert.InRange(first.L, expectedX, expectedX + 2);
+            for (int i = 1; i <= replacement.Length; i++)
+            {
+                PdfTextCharacter middle = page.Characters[i];
+                Assert.Equal(expectedY, middle.BaselineY!.Value, 3);
+                Assert.Equal(first.T, middle.Bounds.T, 3);
+                Assert.Equal(first.B, middle.Bounds.B, 3);
+                double x = (first.CenterX + last.CenterX) / 2 +
+                           first.Width * ((i - 0.5) / replacement.Length - 0.5);
+                Assert.True(middle.LooseBounds.Contains(x, first.CenterY));
+                Assert.Equal(i, page.HitTest(x, first.CenterY)?.CharacterIndex);
+                Assert.Equal(i, page.HitTest(x, first.CenterY, nearestOnLine: true)?.CharacterIndex);
+            }
+            PdfRect selection = Assert.Single(page.GetMergedRects(0, page.CharacterCount));
+            Assert.Equal(first.L, selection.L, 3);
+            Assert.Equal(last.R, selection.R, 3);
+            Assert.Single(PdfTextSearch.SearchPage(page, replacement));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [AvaloniaFact]
     public async Task PdfiumLineEndHyphenCopiesAndSearchesWithoutTheInternalMarker()
     {

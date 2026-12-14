@@ -1,3 +1,4 @@
+using Avalonia;
 using PDFiumCore;
 using pdf_fluent.Models;
 
@@ -6,9 +7,10 @@ namespace pdf_fluent.Services;
 public partial class PDFiumService
 {
     private static TextExtractionCopy? CreateTextExtractionCopyIfNeeded(
-        FpdfDocumentT source, FpdfPageT page, int pageIndex, CancellationToken cancellation)
+        FpdfDocumentT source, FpdfPageT page, int pageIndex, CancellationToken cancellation,
+        out Dictionary<IntPtr, ActualTextGeometry>? geometry)
     {
-        if (FindMalformedActualTextSpans(page, cancellation).Count == 0) return null;
+        if (InspectActualText(page, cancellation, out geometry).Count == 0) return null;
 
         // ActualText can deliberately replace ligatures or accessible text.
         // Recover only single ASCII replacements spanning several visible
@@ -24,10 +26,12 @@ public partial class PDFiumService
                 throw new InvalidOperationException("无法复制文本提取页面。");
             copiedPage = fpdfview.FPDF_LoadPage(document, 0)
                 ?? throw new InvalidOperationException("无法加载文本提取副本。");
-            foreach (MarkedTextSpan span in FindMalformedActualTextSpans(copiedPage, cancellation))
+            // Object handles belong to the page used to load the text page.
+            foreach (MarkedTextSpan span in InspectActualText(copiedPage, cancellation, out geometry))
             {
                 if (fpdf_edit.FPDFPageObjMarkRemoveParam(span.FirstObject, span.Mark, "ActualText") == 0)
                     throw new InvalidOperationException("无法恢复异常替代文本中的字符。");
+                geometry?.Remove(span.FirstObject.__Instance);
             }
             return new TextExtractionCopy(document, copiedPage);
         }
@@ -39,61 +43,113 @@ public partial class PDFiumService
         }
     }
 
-    private static List<MarkedTextSpan> FindMalformedActualTextSpans(FpdfPageT page, CancellationToken cancellation)
+    private static List<MarkedTextSpan> InspectActualText(FpdfPageT page, CancellationToken cancellation,
+        out Dictionary<IntPtr, ActualTextGeometry>? geometry)
     {
-        var spans = new Dictionary<IntPtr, MarkedTextSpan>();
+        Dictionary<IntPtr, ActualTextGeometry>? corrections = null;
+        Dictionary<IntPtr, MarkedTextSpan>? spans = null;
+        using var matrix = new FS_MATRIX_();
         int count = fpdf_edit.FPDFPageCountObjects(page);
+        Matrix? identity = Matrix.Identity;
         for (int index = 0; index < count; index++)
         {
             cancellation.ThrowIfCancellationRequested();
-            foreach (FpdfPageobjectT textObject in EnumerateTextObjects(fpdf_edit.FPDFPageGetObject(page, index), 0))
+            Visit(fpdf_edit.FPDFPageGetObject(page, index), identity, 0);
+        }
+        geometry = corrections;
+        return spans?.Values.Where(span => span.IsMalformed).ToList() ?? [];
+
+        // Copy each result before recursing so the whole walk can share one
+        // native output buffer, including sibling forms with different matrices.
+        Matrix? ReadMatrix(FpdfPageobjectT obj) =>
+            fpdf_edit.FPDFPageObjGetMatrix(obj, matrix) != 0
+                ? new Matrix(matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F)
+                : null;
+
+        void Visit(FpdfPageobjectT? obj, in Matrix? toPage, int depth)
+        {
+            if (obj is null || depth > 16) return;
+            const int textObjectType = 1;
+            const int formObjectType = 5;
+            int type = fpdf_edit.FPDFPageObjGetType(obj);
+            if (type == textObjectType)
             {
-                float left = 0, bottom = 0, right = 0, top = 0;
-                if (fpdf_edit.FPDFPageObjGetBounds(textObject, ref left, ref bottom, ref right, ref top) == 0 ||
-                    right <= left || top <= bottom) continue;
-                int markCount = fpdf_edit.FPDFPageObjCountMarks(textObject);
-                for (int markIndex = 0; markIndex < markCount; markIndex++)
+                int markCount = fpdf_edit.FPDFPageObjCountMarks(obj);
+                if (markCount > 0) InspectMarks(obj, markCount, toPage);
+            }
+            else if (type == formObjectType)
+            {
+                // A missing parent transform invalidates the entire chain.
+                Matrix? childToPage = ReadMatrix(obj) * toPage;
+                int children = fpdf_edit.FPDFFormObjCountObjects(obj);
+                for (int i = 0; i < children; i++)
                 {
-                    var mark = fpdf_edit.FPDFPageObjGetMark(textObject, (ulong)markIndex);
-                    if (mark is null || !HasSingleAsciiActualText(mark)) continue;
-                    if (!spans.TryGetValue(mark.__Instance, out MarkedTextSpan? span))
-                    {
-                        span = new MarkedTextSpan(textObject, mark);
-                        spans.Add(mark.__Instance, span);
-                    }
-                    span.Include(new PdfRect(left, top, right, bottom));
+                    if ((i & 127) == 0) cancellation.ThrowIfCancellationRequested();
+                    Visit(fpdf_edit.FPDFFormObjGetObject(obj, (ulong)i), childToPage, depth + 1);
                 }
             }
         }
-        return spans.Values.Where(span => span.IsMalformed).ToList();
+
+        void InspectMarks(FpdfPageobjectT obj, int markCount, in Matrix? toPage)
+        {
+            PdfRect bounds = default;
+            for (int i = 0; i < markCount; i++)
+            {
+                var mark = fpdf_edit.FPDFPageObjGetMark(obj, (ulong)i);
+                if (mark is null) continue;
+                ushort first = 0;
+                ulong bytes = 0;
+                // Use key presence for geometry. PDFium can report just
+                // the terminator (2 bytes) even for a real U+81EA mark.
+                if (fpdf_edit.FPDFPageObjMarkGetParamStringValue(
+                        mark, "ActualText", ref first, 0, ref bytes) == 0) continue;
+
+                // Read geometry once, only after finding an ActualText mark.
+                if (bounds == default)
+                {
+                    float left = 0, bottom = 0, right = 0, top = 0;
+                    if (fpdf_edit.FPDFPageObjGetBounds(obj, ref left, ref bottom, ref right, ref top) == 0 ||
+                        right <= left || top <= bottom) return;
+                    bounds = new PdfRect(left, top, right, bottom);
+                    if (toPage is { IsIdentity: false } transform && ReadMatrix(obj) is { } local)
+                        (corrections ??= new())[obj.__Instance] =
+                            new ActualTextGeometry(bounds, local.Transform(default(Point)), transform);
+                }
+                if (bytes != 4 || !HasSingleAsciiActualText(mark)) continue;
+                spans ??= new();
+                if (!spans.TryGetValue(mark.__Instance, out MarkedTextSpan? span))
+                {
+                    span = new MarkedTextSpan(obj, mark);
+                    spans.Add(mark.__Instance, span);
+                }
+                span.Include(bounds);
+            }
+        }
     }
 
     private static bool HasSingleAsciiActualText(FpdfPageobjectmarkT mark)
     {
-        ushort first = 0;
         ulong bytes = 0;
-        if (fpdf_edit.FPDFPageObjMarkGetParamStringValue(mark, "ActualText", ref first, 0, ref bytes) == 0 ||
-            bytes != 4) return false;
-        var buffer = new ushort[2];
+        Span<ushort> buffer = stackalloc ushort[2];
         return fpdf_edit.FPDFPageObjMarkGetParamStringValue(mark, "ActualText", ref buffer[0], 4, ref bytes) != 0 &&
                char.IsAsciiLetterOrDigit((char)buffer[0]);
     }
 
-    private static IEnumerable<FpdfPageobjectT> EnumerateTextObjects(FpdfPageobjectT? pageObject, int depth)
+    // PDFium's ProcessMarkedContent splits the text object's local rectangle
+    // horizontally for ActualText, but omits the enclosing Form transforms
+    // on both the resulting boxes and the origin. Ordinary glyphs already
+    // use page space. Only correct boxes that still match the local slices.
+    private readonly record struct ActualTextGeometry(PdfRect Local, Point Origin, Matrix ToPage)
     {
-        if (pageObject is null || depth > 16) yield break;
-        const int textObjectType = 1;
-        const int formObjectType = 5;
-        int type = fpdf_edit.FPDFPageObjGetType(pageObject);
-        if (type == textObjectType)
-            yield return pageObject;
-        else if (type == formObjectType)
+        public bool IsLocalSlice(PdfRect box, double x, double y) =>
+            Math.Abs(x - Origin.X) < 0.001 && Math.Abs(y - Origin.Y) < 0.001 &&
+            Math.Abs(box.T - Local.T) < 0.001 && Math.Abs(box.B - Local.B) < 0.001 &&
+            box.L >= Local.L - 0.001 && box.R <= Local.R + 0.001;
+
+        public PdfRect Transform(PdfRect box)
         {
-            int count = fpdf_edit.FPDFFormObjCountObjects(pageObject);
-            for (int index = 0; index < count; index++)
-            foreach (FpdfPageobjectT child in EnumerateTextObjects(
-                         fpdf_edit.FPDFFormObjGetObject(pageObject, (ulong)index), depth + 1))
-                yield return child;
+            Rect result = new Rect(box.L, box.B, box.Width, box.Height).TransformToAABB(ToPage);
+            return new PdfRect(result.Left, result.Bottom, result.Right, result.Top);
         }
     }
 

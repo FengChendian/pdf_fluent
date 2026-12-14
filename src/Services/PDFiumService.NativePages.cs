@@ -31,12 +31,13 @@ public partial class PDFiumService
         TextExtractionCopy? extractionCopy = null;
         try
         {
-            extractionCopy = CreateTextExtractionCopyIfNeeded(document, page, pageIndex, cancellation);
+            extractionCopy = CreateTextExtractionCopyIfNeeded(document, page, pageIndex, cancellation,
+                out var actualTextGeometry);
             text = fpdf_text.FPDFTextLoadPage(extractionCopy?.Page ?? page)
                 ?? throw new InvalidOperationException("无法加载 PDF 文本。");
             var result = new NativeTextPage(document, page, text,
                 GetVisiblePageBox(document, pageIndex, page), fpdf_edit.FPDFPageGetRotation(page),
-                new LinkedListNode<(string, int)>(key), extractionCopy);
+                new LinkedListNode<(string, int)>(key), extractionCopy, actualTextGeometry);
             cancellation.ThrowIfCancellationRequested();
             while (_nativePages.Count >= MaxNativeTextPages)
                 ReleaseNativeTextPage(_nativePageLru.First!.Value);
@@ -80,7 +81,8 @@ public partial class PDFiumService
     }
 
     private sealed class NativeTextPage(FpdfDocumentT document, FpdfPageT page, FpdfTextpageT text,
-        PdfRect cropBox, int rotation, LinkedListNode<(string File, int Index)> node, TextExtractionCopy? extractionCopy)
+        PdfRect cropBox, int rotation, LinkedListNode<(string File, int Index)> node, TextExtractionCopy? extractionCopy,
+        Dictionary<IntPtr, ActualTextGeometry>? actualTextGeometry)
     {
         public FpdfDocumentT Document { get; } = document;
         public FpdfPageT Page { get; } = page;
@@ -90,5 +92,6 @@ public partial class PDFiumService
         public LinkedListNode<(string File, int Index)> Node { get; } = node;
         public PdfLinkPage? Links { get; set; }
         public TextExtractionCopy? ExtractionCopy { get; } = extractionCopy;
+        public Dictionary<IntPtr, ActualTextGeometry>? ActualTextGeometryByObject { get; } = actualTextGeometry;
     }
 }
